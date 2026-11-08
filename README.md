@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mala — web app
 
-## Getting Started
+A full web rebuild of the Mala mobile app: find halal-aware restaurants that have been visited
+and vetted in person before they ever show up on the map. Three sides, one codebase:
 
-First, run the development server:
+- **Traveller** (`/`, `/mood`, `/explore`, chat FAB) — pick a mood/distance, browse the map, chat
+  with "Mala" (Gemini-backed), rate visits, report bad listings.
+- **Restaurant partner** (`/partner`) — register a listing by WhatsApp number, track vetting
+  progress, manage a dashboard once approved.
+- **Staff / admin** (hidden) — reached only by a 1.2s long-press on the "mala" wordmark on the
+  splash screen, then a passcode gate at `/staff-login`. Staff log in-person vetting visits and
+  approve/reject/request-changes on listings. Never linked from any visible nav.
+
+## Stack
+
+- Next.js 16 (App Router, Turbopack)
+- Postgres via **Neon** (Vercel Marketplace) + Drizzle ORM
+- **Vercel Blob** for restaurant/dish photo uploads
+- Leaflet + OpenStreetMap tiles for the map (free, no API key) — optional MapTiler upgrade
+- Server Actions for all mutations, signed JWT session cookies (`jose`) for auth
+- Gemini API for the "Ask Mala" chat, proxied through `/api/chat` so the key never reaches the browser
+
+## Local setup
 
 ```bash
+npm install
+npm run db:push     # push the schema to your Neon database
+npm run db:seed      # optional: seeds one demo approved restaurant
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Env vars live in `.env.local` (already populated for this environment's linked Vercel project —
+see `.env.example` for what each one does). The important ones to set yourself:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `GEMINI_API_KEY` — get one at https://aistudio.google.com/app/apikey. Without it, chat replies
+  fall back to a friendly "my brain glitched" message instead of erroring.
+- `STAFF_PASSCODE` — change this before going live. Defaults to `mala-staff`, which is **not**
+  secure — it's a soft gate, not real access control (same as the original mobile app).
+- `NEXT_PUBLIC_MAPTILER_API_KEY` — optional. Leave blank to use free OpenStreetMap tiles.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`DATABASE_URL` and `BLOB_READ_WRITE_TOKEN` are auto-provisioned by the Vercel Marketplace
+integrations already installed on this project (Neon + Blob) — re-sync with:
 
-## Learn More
+```bash
+vercel env pull .env.local --yes
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Deploying
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+This project is linked to a Vercel project already (`vercel link` was run). To deploy:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+vercel          # preview deployment
+vercel --prod   # production
+```
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Make sure `GEMINI_API_KEY`, `SESSION_SECRET`, and `STAFF_PASSCODE` are set in the Vercel
+project's environment variables (Production + Preview) before deploying — `vercel env add <name>`.

@@ -1,0 +1,69 @@
+"use client";
+
+import "leaflet/dist/leaflet.css";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import L from "leaflet";
+import { useEffect } from "react";
+import Link from "next/link";
+
+const pin = (active: boolean) =>
+  L.divIcon({
+    html: `<div style="background:${active ? "#C2341E" : "#1F1008"};width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.3)"><span style="transform:rotate(45deg);color:white;font-size:14px">🍽</span></div>`,
+    className: "",
+    iconSize: [30, 30],
+    iconAnchor: [15, 30],
+  });
+
+const youPin = L.divIcon({
+  html: `<div style="background:#D4860A;width:16px;height:16px;border-radius:50%;border:3px solid white;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>`,
+  className: "",
+  iconSize: [16, 16],
+  iconAnchor: [8, 8],
+});
+
+function Recenter({ center }: { center: [number, number] }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView(center, map.getZoom());
+  }, [center, map]);
+  return null;
+}
+
+const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_API_KEY;
+
+const TILE_URL = MAPTILER_KEY
+  ? `https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=${MAPTILER_KEY}`
+  : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+export function RestaurantMap({
+  center,
+  you,
+  markers,
+  activeId,
+}: {
+  center: [number, number];
+  you?: [number, number] | null;
+  markers: { id: string; name: string; cuisine: string; lat: number; lng: number }[];
+  activeId?: string | null;
+}) {
+  return (
+    <MapContainer center={center} zoom={13} className="leaflet-container" scrollWheelZoom>
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        url={TILE_URL}
+      />
+      <Recenter center={center} />
+      {you && <Marker position={you} icon={youPin} />}
+      {markers.map((m) => (
+        <Marker key={m.id} position={[m.lat, m.lng]} icon={pin(m.id === activeId)}>
+          <Popup>
+            <Link href={`/explore/${m.id}`} className="font-bold text-sm">
+              {m.name}
+            </Link>
+            <p className="text-xs text-muted">{m.cuisine}</p>
+          </Popup>
+        </Marker>
+      ))}
+    </MapContainer>
+  );
+}

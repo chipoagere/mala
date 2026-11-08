@@ -1,26 +1,63 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f6edd8;
+  --foreground: #1f1008;
+  --color-cream: #f6edd8;
+  --color-spice: #c2341e;
+  --color-spice-dark: #9c2516;
+  --color-gold: #d4860a;
+  --color-dark: #1f1008;
+  --color-muted: #8c6a4a;
+  --color-white: #fdfaf4;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-cream: var(--color-cream);
+  --color-spice: var(--color-spice);
+  --color-spice-dark: var(--color-spice-dark);
+  --color-gold: var(--color-gold);
+  --color-dark: var(--color-dark);
+  --color-muted: var(--color-muted);
+  --color-white: var(--color-white);
+  --font-sans: var(--font-nunito);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-nunito), system-ui, sans-serif;
+}
+
+.pill {
+  border-radius: 30px;
+}
+
+.field {
+  border-radius: 1rem;
+  border: 1px solid rgba(31, 16, 8, 0.15);
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  outline: none;
+  background: var(--color-white);
+}
+.field:focus {
+  border-color: var(--color-spice);
+}
+
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  border-radius: 1rem;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-muted);
+  border-radius: 8px;
 }
