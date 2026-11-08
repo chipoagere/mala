@@ -70,6 +70,10 @@ body {
   width: 100%;
   height: 100%;
   border-radius: 1rem;
+  /* Leaflet's internal panes use z-index up to ~700 with no stacking context
+     of their own, so without isolation they paint over unrelated fixed-position
+     UI (like the chat widget) that sits at a much lower z-index. */
+  isolation: isolate;
 }
 
 ::-webkit-scrollbar {
