@@ -1,5 +1,7 @@
 # Mala — web app
 
+Digital buddy to help explore local restaurants.
+
 A full web rebuild of the Mala mobile app: find halal-aware restaurants that have been visited
 and vetted in person before they ever show up on the map. Three sides, one codebase:
 
