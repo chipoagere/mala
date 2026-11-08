@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "db:push": "dotenv -e .env.local -- drizzle-kit push",
-    "db:seed": "dotenv -e .env.local -- tsx scripts/seed.ts"
+    "db:seed": "dotenv -e .env.local -- tsx scripts/seed.ts",
+    "db:wipe": "dotenv -e .env.local -- tsx scripts/wipe.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",

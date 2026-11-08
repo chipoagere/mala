@@ -1,6 +1,8 @@
 import { getApprovedRestaurants } from "@/lib/queries";
 import { ExploreClient } from "./explore-client";
 
+export const dynamic = "force-dynamic";
+
 export default async function ExplorePage() {
   const restaurants = await getApprovedRestaurants();
 
