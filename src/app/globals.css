@@ -47,6 +47,25 @@ body {
   border-color: var(--color-spice);
 }
 
+@keyframes mala-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.mala-float {
+  animation: mala-float 3.2s ease-in-out infinite;
+}
+
+@keyframes mala-wiggle {
+  0% { transform: rotate(0deg); }
+  20% { transform: rotate(-8deg); }
+  45% { transform: rotate(8deg); }
+  70% { transform: rotate(-5deg); }
+  100% { transform: rotate(0deg); }
+}
+.mala-wiggle {
+  animation: mala-wiggle 0.42s ease-out;
+}
+
 .leaflet-container {
   width: 100%;
   height: 100%;

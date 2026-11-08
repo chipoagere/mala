@@ -64,7 +64,7 @@ export function ChatWidget() {
         aria-label="Chat with Mala"
         className="fixed bottom-5 right-5 z-50 rounded-full bg-spice shadow-lg p-2 hover:scale-105 transition"
       >
-        <MalaMascot expression="excited" size={48} />
+        <MalaMascot expression="excited" size={48} floating={!open} />
       </button>
 
       {open && (

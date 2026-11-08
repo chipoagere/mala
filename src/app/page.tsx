@@ -12,7 +12,7 @@ export default async function SplashPage() {
 
   return (
     <main className="flex-1 flex flex-col items-center justify-center gap-6 px-6 text-center">
-      <MalaMascot expression="excited" size={140} />
+      <MalaMascot expression="excited" size={140} floating />
       <SplashWordmark />
       <p className="text-muted max-w-sm">
         Find food worth the trip. Every spot on Mala is visited and vetted in person before it
