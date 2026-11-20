@@ -235,7 +235,7 @@ export function MalaMascot({
           strokeWidth={3}
         />
         <path
-          d="M18,56 q8,-11 16,0 q8,-11 16,0 q8,-11 16,0 q8,-11 16,0 q8,-11 16,0"
+          d="M28,54 q8,-9 16,0 q8,-9 16,0 q8,-9 16,0 q8,-9 16,0"
           stroke={OUTLINE}
           strokeWidth={2.5}
           strokeLinecap="round"
