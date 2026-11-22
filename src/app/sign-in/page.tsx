@@ -8,7 +8,7 @@ export default async function SignInPage({
   const { callbackUrl } = await searchParams;
   return (
     <main className="flex-1 flex items-center justify-center px-6">
-      <AuthForm callbackUrl={callbackUrl || "/map"} />
+      <AuthForm mode="sign-in" callbackUrl={callbackUrl || "/map"} />
     </main>
   );
 }

@@ -1,7 +1,7 @@
 // Destructive: deletes every row in every table. Run only against a database
 // you intend to fully reset (e.g. clearing seed/test data before a release).
 import { getDb } from "../src/db";
-import { posts, follows, restaurants, accounts, users } from "../src/db/schema";
+import { posts, follows, restaurants, users } from "../src/db/schema";
 
 async function main() {
   const db = getDb();
@@ -9,10 +9,9 @@ async function main() {
   await db.delete(posts);
   await db.delete(follows);
   await db.delete(restaurants);
-  await db.delete(accounts);
   await db.delete(users);
 
-  console.log("Wiped all rows from posts, follows, restaurants, accounts, users.");
+  console.log("Wiped all rows from posts, follows, restaurants, users.");
 }
 
 main()

@@ -1,14 +1,16 @@
+import bcrypt from "bcryptjs";
 import { getDb } from "../src/db";
 import { users, restaurants, posts, follows } from "../src/db/schema";
 
 async function main() {
   const db = getDb();
 
+  const passwordHash = await bcrypt.hash("password123", 10);
   const [alice, bob] = await db
     .insert(users)
     .values([
-      { name: "Alice", username: "alice", bio: "Dumplings or bust." },
-      { name: "Bob", username: "bob", bio: "Always hungry in Harare." },
+      { name: "Alice", username: "alice", email: "alice@example.com", passwordHash, bio: "Dumplings or bust." },
+      { name: "Bob", username: "bob", email: "bob@example.com", passwordHash, bio: "Always hungry in Harare." },
     ])
     .returning();
 

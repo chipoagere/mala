@@ -53,7 +53,7 @@ export function MapClient() {
   }, []);
 
   return (
-    <div className="relative flex-1">
+    <div className="absolute inset-0">
       <RestaurantMap
         center={[center.lat, center.lng]}
         you={you ? [you.lat, you.lng] : null}

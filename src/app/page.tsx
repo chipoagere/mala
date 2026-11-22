@@ -5,13 +5,13 @@ import { SplashWordmark } from "@/components/splash-wordmark";
 import { LinkButton } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
 
-const STATS = ["Live from Google Maps", "Free to post", "Starting in Harare"];
+const STATS = ["Live from OpenStreetMap", "Free to post", "Starting in Harare"];
 
 const STEPS = [
   {
     step: "1",
     title: "Find a spot",
-    body: "A full map of restaurants near you, pulled straight from Google — tap any pin to see what people are saying.",
+    body: "A full map of restaurants near you — tap any pin to see what people are saying.",
   },
   {
     step: "2",

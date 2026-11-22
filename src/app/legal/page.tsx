@@ -9,8 +9,8 @@ export default function LegalPage() {
       <h1 className="text-2xl font-extrabold mt-4 mb-4">Privacy &amp; terms</h1>
 
       <p className="mb-4">
-        Mala stores your account details (name, email, profile photo) from whichever provider you
-        sign in with — Google or Apple — using our database provider. We don&apos;t store passwords.
+        Mala stores your account details (name, email) using our database provider. Your password is
+        never stored directly — only a one-way hash of it.
       </p>
       <p className="mb-4">
         Restaurant names and locations on the map come from OpenStreetMap contributors.
