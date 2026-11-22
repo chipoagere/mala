@@ -9,27 +9,19 @@ export default function LegalPage() {
       <h1 className="text-2xl font-extrabold mt-4 mb-4">Privacy &amp; terms</h1>
 
       <p className="mb-4">
-        Mala stores your account details (name, email) and, if you sign in with Google or similar,
-        basic profile info, using our database provider. Guest sessions get a random anonymous ID
-        instead of an account.
+        Mala stores your account details (name, email, profile photo) from whichever provider you
+        sign in with — Google or Apple — using our database provider. We don&apos;t store passwords.
       </p>
       <p className="mb-4">
-        When you chat with Mala, your message and the restaurant shortlist relevant to it are sent
-        to Google&apos;s Gemini API to generate a reply. We don&apos;t send your name or account
-        details to Gemini.
+        Restaurant names and locations on the map come from OpenStreetMap contributors.
+        Anything you post — captions, dish names, ratings, and photos — is stored by us and shown on
+        the restaurant&apos;s page and your profile.
       </p>
       <p className="mb-4">
-        Restaurant search when registering a listing uses OpenStreetMap&apos;s free Nominatim
-        service — no account details are sent, just the address text you type.
+        Following another user lets them see that you follow them; their posts then appear in your
+        feed. We don&apos;t sell your data or run ads.
       </p>
-      <p className="mb-4">
-        We don&apos;t sell your data or run ads. Listings come from restaurant owners and are only
-        shown to travellers after at least three in-person vetting visits by Mala staff. &ldquo;Halal
-        friendly&rdquo; is not the same as &ldquo;halal certified&rdquo; — we do our best to check,
-        but we can&apos;t guarantee any restaurant&apos;s food safety or certification. Always ask
-        the restaurant directly if it matters to you.
-      </p>
-      <p>User-submitted ratings and reports are moderated by our staff before they affect a listing.</p>
+      <p>You can delete your own posts at any time from the restaurant page they appear on.</p>
     </main>
   );
 }

@@ -1,90 +1,56 @@
 import { getDb } from "../src/db";
-import { restaurants, dishes, vettingReports } from "../src/db/schema";
+import { users, restaurants, posts, follows } from "../src/db/schema";
 
 async function main() {
   const db = getDb();
 
-  const [r] = await db
+  const [alice, bob] = await db
+    .insert(users)
+    .values([
+      { name: "Alice", username: "alice", bio: "Dumplings or bust." },
+      { name: "Bob", username: "bob", bio: "Always hungry in Harare." },
+    ])
+    .returning();
+
+  const [restaurant] = await db
     .insert(restaurants)
     .values({
+      placeId: "seed-avondale-dumpling-house",
       name: "Avondale Dumpling House",
-      cuisine: "Pan-Asian",
-      area: "Avondale",
       address: "12 King George Rd, Avondale, Harare",
       lat: -17.8012,
       lng: 31.0365,
-      whatsapp: "+263771234567",
-      ownerName: "Tanya M.",
-      halalAnswer: "friendly",
-      plan: "featured",
-      status: "approved",
-      malaQuote: "Order the chilli oil dumplings or don't bother coming, honestly.",
-      moods: ["comfort", "spicy", "sharing"],
-      malaScore: "4.6",
+      primaryType: "restaurant",
     })
     .returning();
 
-  await db.insert(dishes).values([
+  await db.insert(posts).values([
     {
-      restaurantId: r.id,
-      name: "Chilli oil dumplings",
-      description: "Hand-folded pork dumplings swimming in house chilli oil.",
-      vibe: "spicy",
-      mustOrder: true,
-      vetterRecommendCount: 4,
-      travellerRecommendCount: 11,
+      restaurantId: restaurant.id,
+      userId: alice.id,
+      caption: "Order the chilli oil dumplings or don't bother coming, honestly.",
+      dishName: "Chilli oil dumplings",
+      rating: 5,
+      photos: [],
     },
     {
-      restaurantId: r.id,
-      name: "Sharing hotpot",
-      description: "Good for 3-4 people, mild or spicy broth.",
-      vibe: "sharing",
-      mustOrder: false,
-      vetterRecommendCount: 2,
-      travellerRecommendCount: 5,
+      restaurantId: restaurant.id,
+      userId: bob.id,
+      caption: "Good for sharing with a group.",
+      dishName: "Sharing hotpot",
+      rating: 4,
+      photos: [],
     },
   ]);
 
-  await db.insert(vettingReports).values([
-    {
-      restaurantId: r.id,
-      vetterCode: "V-014",
-      foodScore: 5,
-      cleanlinessScore: 5,
-      valueScore: 4,
-      wouldSendStranger: true,
-      claimsHalal: true,
-      staffCanExplain: true,
-      halalNotes: "No pork used in halal-marked dishes, separate fryer.",
-      privateNote: "Kitchen was spotless, owner very transparent.",
-    },
-    {
-      restaurantId: r.id,
-      vetterCode: "V-009",
-      foodScore: 4,
-      cleanlinessScore: 5,
-      valueScore: 5,
-      wouldSendStranger: true,
-      claimsHalal: true,
-      staffCanExplain: true,
-    },
-    {
-      restaurantId: r.id,
-      vetterCode: "V-022",
-      foodScore: 5,
-      cleanlinessScore: 4,
-      valueScore: 4,
-      wouldSendStranger: true,
-      claimsHalal: true,
-      staffCanExplain: false,
-      halalNotes: "Front staff couldn't explain sourcing in detail, but kitchen lead could.",
-    },
-  ]);
+  await db.insert(follows).values({ followerId: bob.id, followingId: alice.id });
 
-  console.log(`Seeded ${r.name} (${r.id})`);
+  console.log(`Seeded ${restaurant.name} (${restaurant.id}) with posts from ${alice.name} and ${bob.name}.`);
 }
 
-main().then(() => process.exit(0)).catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main()
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

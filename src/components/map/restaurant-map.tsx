@@ -29,6 +29,21 @@ function Recenter({ center }: { center: [number, number] }) {
   return null;
 }
 
+function MoveWatcher({ onMove }: { onMove: (center: { lat: number; lng: number }) => void }) {
+  const map = useMap();
+  useEffect(() => {
+    const handler = () => {
+      const c = map.getCenter();
+      onMove({ lat: c.lat, lng: c.lng });
+    };
+    map.on("moveend", handler);
+    return () => {
+      map.off("moveend", handler);
+    };
+  }, [map, onMove]);
+  return null;
+}
+
 const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_API_KEY;
 
 const TILE_URL = MAPTILER_KEY
@@ -40,27 +55,32 @@ export function RestaurantMap({
   you,
   markers,
   activeId,
+  onMove,
+  linkBase = "/restaurant",
 }: {
   center: [number, number];
   you?: [number, number] | null;
-  markers: { id: string; name: string; cuisine: string; lat: number; lng: number }[];
+  markers: { id: string; name: string; cuisine?: string | null; lat: number; lng: number }[];
   activeId?: string | null;
+  onMove?: (center: { lat: number; lng: number }) => void;
+  linkBase?: string;
 }) {
   return (
-    <MapContainer center={center} zoom={13} className="leaflet-container" scrollWheelZoom>
+    <MapContainer center={center} zoom={14} className="leaflet-container" scrollWheelZoom>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url={TILE_URL}
       />
       <Recenter center={center} />
+      {onMove && <MoveWatcher onMove={onMove} />}
       {you && <Marker position={you} icon={youPin} />}
       {markers.map((m) => (
         <Marker key={m.id} position={[m.lat, m.lng]} icon={pin(m.id === activeId)}>
           <Popup>
-            <Link href={`/explore/${m.id}`} className="font-bold text-sm">
+            <Link href={`${linkBase}/${m.id}`} className="font-bold text-sm">
               {m.name}
             </Link>
-            <p className="text-xs text-muted">{m.cuisine}</p>
+            {m.cuisine && <p className="text-xs text-muted">{m.cuisine}</p>}
           </Popup>
         </Marker>
       ))}

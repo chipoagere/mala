@@ -1,0 +1,109 @@
+import "server-only";
+
+// Free, keyless restaurant data via OpenStreetMap's Overpass API — no billing
+// account required, same OSM ecosystem the map tiles already use.
+const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
+const USER_AGENT = "MalaWebApp/1.0 (contact: see app listing)";
+
+export type PlaceSummary = {
+  placeId: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  primaryType: string | null;
+  photoUrl: string | null;
+};
+
+type OverpassElement = {
+  type: "node" | "way" | "relation";
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: Record<string, string>;
+};
+
+function addressFromTags(tags: Record<string, string> = {}) {
+  const parts = [
+    [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" "),
+    tags["addr:suburb"] || tags["addr:city"],
+  ].filter(Boolean);
+  return parts.join(", ");
+}
+
+function normalize(el: OverpassElement): PlaceSummary | null {
+  const lat = el.lat ?? el.center?.lat;
+  const lng = el.lon ?? el.center?.lon;
+  if (lat == null || lng == null) return null;
+  const tags = el.tags ?? {};
+
+  return {
+    // No "/" — placeId ends up in a single-segment dynamic route (/restaurant/[placeId]).
+    placeId: `${el.type}-${el.id}`,
+    name: tags.name ?? "Unnamed restaurant",
+    address: addressFromTags(tags) || tags["addr:full"] || "",
+    lat,
+    lng,
+    primaryType: tags.cuisine ?? tags.amenity ?? null,
+    photoUrl: null,
+  };
+}
+
+async function overpassQuery(query: string): Promise<OverpassElement[]> {
+  // The public Overpass instance can be slow (tens of seconds) under load.
+  // A hard timeout means a bad moment reads as "no results" instead of
+  // hanging the request — callers (queries.ts) cache successful results in
+  // Postgres so most real traffic never waits on Overpass at all.
+  try {
+    const res = await fetch(OVERPASS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain", "User-Agent": USER_AGENT },
+      body: query,
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!res.ok) return [];
+    const data: { elements?: OverpassElement[] } = await res.json();
+    return data.elements ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function searchRestaurantsNearby({
+  lat,
+  lng,
+  radiusM = 3000,
+}: {
+  lat: number;
+  lng: number;
+  radiusM?: number;
+}): Promise<PlaceSummary[]> {
+  const query = `[out:json][timeout:10];
+(
+  node["amenity"~"^(restaurant|fast_food|cafe)$"](around:${radiusM},${lat},${lng});
+  way["amenity"~"^(restaurant|fast_food|cafe)$"](around:${radiusM},${lat},${lng});
+);
+out center tags 40;`;
+
+  const elements = await overpassQuery(query);
+  return elements
+    .map(normalize)
+    .filter((p): p is PlaceSummary => p !== null && p.name !== "Unnamed restaurant");
+}
+
+export async function getPlaceDetails(placeId: string): Promise<PlaceSummary | null> {
+  const match = /^(node|way)-(\d+)$/.exec(placeId);
+  if (!match) return null;
+  const [, type, id] = match;
+
+  // "center" is required even for nodes — Overpass omits coordinates entirely
+  // when the only verbosity modifier given is "tags".
+  const query =
+    type === "node"
+      ? `[out:json][timeout:10];node(${id});out center tags;`
+      : `[out:json][timeout:10];way(${id});out center tags;`;
+
+  const elements = await overpassQuery(query);
+  return elements[0] ? normalize(elements[0]) : null;
+}
