@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { notify } from "@/lib/actions/notification-actions";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export async function likePost(postId: string) {
   const session = await auth();
@@ -46,6 +47,9 @@ export async function addComment(postId: string, formData: FormData) {
 
   const body = String(formData.get("body") || "").trim().slice(0, 500);
   if (!body) return { error: "Say something first." };
+
+  const allowed = await checkRateLimit(`comment:${session.user.id}`, RATE_LIMITS.comment.limit, RATE_LIMITS.comment.windowSeconds);
+  if (!allowed) return { error: "You're commenting too fast — try again in a bit." };
 
   const db = getDb();
   const post = await db.query.posts.findFirst({ where: eq(posts.id, postId), with: { restaurant: true } });

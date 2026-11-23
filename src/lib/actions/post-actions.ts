@@ -8,15 +8,30 @@ import { put } from "@vercel/blob";
 import { auth } from "@/lib/auth";
 import { getOrCreateRestaurant } from "@/lib/queries";
 import { notify } from "@/lib/actions/notification-actions";
+import { processUploadedImage, MAX_UPLOAD_BYTES } from "@/lib/image";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+const MAX_PHOTOS_PER_POST = 6;
+
 async function uploadPhotos(formData: FormData): Promise<string[]> {
-  const files = formData.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
+  const files = formData
+    .getAll("photos")
+    .filter((f): f is File => f instanceof File && f.size > 0 && f.size <= MAX_UPLOAD_BYTES)
+    .slice(0, MAX_PHOTOS_PER_POST);
+
   const uploads = await Promise.all(
-    files.map((file) =>
-      put(`posts/${Date.now()}-${file.name}`, file, { access: "public", addRandomSuffix: true }),
-    ),
+    files.map(async (file) => {
+      // Re-encoding strips EXIF (GPS, camera, timestamp) and caps dimensions —
+      // see lib/image.ts for why this matters for "never shares your location".
+      const processed = await processUploadedImage(await file.arrayBuffer());
+      return put(`posts/${Date.now()}.jpg`, processed, {
+        access: "public",
+        addRandomSuffix: true,
+        contentType: "image/jpeg",
+      });
+    }),
   );
   return uploads.map((u) => u.url);
 }
@@ -25,6 +40,9 @@ export async function createPost(placeId: string, formData: FormData) {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in to post." };
   const userId = session.user.id;
+
+  const allowed = await checkRateLimit(`post:${userId}`, RATE_LIMITS.post.limit, RATE_LIMITS.post.windowSeconds);
+  if (!allowed) return { error: "You're posting too fast — try again in a bit." };
 
   const caption = String(formData.get("caption") || "").trim().slice(0, 1000) || null;
   const dishName = String(formData.get("dishName") || "").trim().slice(0, 120) || null;

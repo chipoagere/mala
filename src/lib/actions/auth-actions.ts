@@ -6,6 +6,8 @@ import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { signIn as authSignIn } from "@/lib/auth";
 import { AuthError } from "next-auth";
+import { headers } from "next/headers";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 function slugify(name: string) {
   return (
@@ -28,6 +30,11 @@ async function uniqueUsername(db: ReturnType<typeof getDb>, base: string) {
   return `${base}-${Date.now()}`;
 }
 
+async function clientIp() {
+  const h = await headers();
+  return h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+}
+
 export async function signUp(formData: FormData) {
   const name = String(formData.get("name") || "").trim();
   const email = String(formData.get("email") || "")
@@ -36,6 +43,10 @@ export async function signUp(formData: FormData) {
   const password = String(formData.get("password") || "");
   const ageConfirmed = formData.get("ageConfirmed") === "on";
   const callbackUrl = String(formData.get("callbackUrl") || "/onboarding");
+
+  const ip = await clientIp();
+  const allowed = await checkRateLimit(`signup:${ip}`, RATE_LIMITS.signup.limit, RATE_LIMITS.signup.windowSeconds);
+  if (!allowed) return { error: "Too many sign-ups from this connection — try again later." };
 
   if (!name || !email || password.length < 6) {
     return { error: "Please fill in your name, email, and a password of at least 6 characters." };
@@ -62,6 +73,10 @@ export async function signIn(formData: FormData) {
     .toLowerCase();
   const password = String(formData.get("password") || "");
   const callbackUrl = String(formData.get("callbackUrl") || "/map");
+
+  const ip = await clientIp();
+  const allowed = await checkRateLimit(`signin:${ip}:${email}`, RATE_LIMITS.signin.limit, RATE_LIMITS.signin.windowSeconds);
+  if (!allowed) return { error: "Too many attempts — wait a few minutes and try again." };
 
   try {
     await authSignIn("credentials", { email, password, redirectTo: callbackUrl });

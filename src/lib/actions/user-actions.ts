@@ -7,6 +7,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { put } from "@vercel/blob";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { processUploadedImage, MAX_UPLOAD_BYTES } from "@/lib/image";
 
 const USERNAME_RE = /^[a-z0-9_.-]{3,24}$/;
 
@@ -35,10 +36,12 @@ export async function updateProfile(formData: FormData) {
 
   let image: string | undefined;
   if (avatar instanceof File && avatar.size > 0) {
-    if (avatar.size > 5 * 1024 * 1024) return { error: "Profile picture must be under 5MB." };
-    const uploaded = await put(`avatars/${session.user.id}-${Date.now()}`, avatar, {
+    if (avatar.size > MAX_UPLOAD_BYTES) return { error: "Profile picture is too large." };
+    const processed = await processUploadedImage(await avatar.arrayBuffer());
+    const uploaded = await put(`avatars/${session.user.id}-${Date.now()}.jpg`, processed, {
       access: "public",
       addRandomSuffix: true,
+      contentType: "image/jpeg",
     });
     image = uploaded.url;
   }

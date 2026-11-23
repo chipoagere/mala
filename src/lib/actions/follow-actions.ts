@@ -7,11 +7,15 @@ import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { notify } from "@/lib/actions/notification-actions";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export async function followUser(targetUserId: string, targetUsername: string) {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in required." };
   if (session.user.id === targetUserId) return { error: "You can't follow yourself." };
+
+  const allowed = await checkRateLimit(`follow:${session.user.id}`, RATE_LIMITS.follow.limit, RATE_LIMITS.follow.windowSeconds);
+  if (!allowed) return { error: "You're following too fast — try again in a bit." };
 
   const db = getDb();
 

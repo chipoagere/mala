@@ -161,6 +161,14 @@ export const follows = pgTable(
   ],
 ).enableRLS();
 
+// Fixed-window request counters for rate limiting (posts, comments, follows,
+// sign-ups, ...) — see lib/rate-limit.ts. Not user data, no RLS.
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Caches nearby-search results from the (slow, public) OSM Overpass API by a
 // rounded lat/lng grid cell, so most map pans hit Postgres instead of Overpass.
 export const placeSearchCache = pgTable("place_search_cache", {
