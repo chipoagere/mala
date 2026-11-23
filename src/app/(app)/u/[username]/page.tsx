@@ -5,7 +5,9 @@ import {
   getPostsForUser,
   getFollowCounts,
   getRestaurantsForUser,
-  isFollowing,
+  getFollowStatus,
+  isBlocked,
+  getPostCountForUser,
 } from "@/lib/queries";
 import { getStreak } from "@/lib/streaks";
 import { ProfileView } from "@/components/profile-view";
@@ -16,25 +18,34 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
   if (!user) notFound();
 
   const session = await auth();
-  const [posts, followCounts, places, streak, following] = await Promise.all([
-    getPostsForUser(user.id),
-    getFollowCounts(user.id),
-    getRestaurantsForUser(user.id),
-    getStreak(user.id),
-    session?.user?.id ? isFollowing(session.user.id, user.id) : Promise.resolve(false),
-  ]);
+  const viewerId = session?.user?.id;
+  const isSelf = viewerId === user.id;
 
-  const isSelf = session?.user?.id === user.id;
+  if (viewerId && !isSelf && (await isBlocked(viewerId, user.id))) notFound();
+
+  const followStatus = viewerId && !isSelf ? await getFollowStatus(viewerId, user.id) : "none";
+  const canSeeContent = isSelf || !user.isPrivate || followStatus === "accepted";
+
+  const [posts, followCounts, places, streak, postCount] = await Promise.all([
+    canSeeContent ? getPostsForUser(user.id, viewerId) : Promise.resolve([]),
+    getFollowCounts(user.id),
+    canSeeContent ? getRestaurantsForUser(user.id) : Promise.resolve([]),
+    getStreak(user.id),
+    getPostCountForUser(user.id),
+  ]);
 
   return (
     <ProfileView
       user={user}
       posts={posts}
+      postCount={postCount}
       followCounts={followCounts}
       places={places}
       streak={streak}
       isSelf={isSelf}
-      isFollowing={following}
+      isFollowing={followStatus === "accepted"}
+      isPending={followStatus === "pending"}
+      locked={!canSeeContent}
     />
   );
 }

@@ -35,7 +35,7 @@ export default async function RestaurantPage({
   const viewerId = session?.user?.id;
 
   const [postsForRestaurant, mergedIds] = await Promise.all([
-    getPostsForRestaurant(restaurant.id),
+    getPostsForRestaurant(restaurant.id, viewerId),
     getMergedRestaurantIds(restaurant.id),
   ]);
 

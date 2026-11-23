@@ -18,7 +18,7 @@ type Post = {
 };
 
 async function EmptyFollowingState({ viewerId }: { viewerId: string }) {
-  const [suggestions, trending] = await Promise.all([getSuggestedUsers(viewerId, 5), getTrendingNearby(5)]);
+  const [suggestions, trending] = await Promise.all([getSuggestedUsers(viewerId, 5), getTrendingNearby(5, viewerId)]);
 
   return (
     <div className="flex flex-col gap-6 pt-6">

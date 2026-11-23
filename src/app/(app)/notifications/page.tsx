@@ -1,17 +1,20 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
-import { getNotificationsForUser } from "@/lib/queries";
+import { getNotificationsForUser, getPendingFollowRequests } from "@/lib/queries";
 import { AppHeader } from "@/components/nav/app-header";
-import { UserAvatar } from "@/components/user-row";
+import { UserAvatar, UserRow } from "@/components/user-row";
 import { timeAgo } from "@/lib/time";
 import { MarkNotificationsRead } from "./mark-read";
+import { FollowRequestActions } from "./follow-request-actions";
 
 function describe(n: Awaited<ReturnType<typeof getNotificationsForUser>>[number]) {
   const actorName = n.actor?.name ?? "Someone";
   switch (n.type) {
     case "follow":
       return `${actorName} started following you.`;
+    case "follow_request":
+      return `${actorName} requested to follow you.`;
     case "like":
       return `${actorName} liked your post${n.post ? ` at ${n.post.restaurant.name}` : ""}.`;
     case "comment":
@@ -26,7 +29,7 @@ function describe(n: Awaited<ReturnType<typeof getNotificationsForUser>>[number]
 }
 
 function linkFor(n: Awaited<ReturnType<typeof getNotificationsForUser>>[number]) {
-  if (n.type === "follow" && n.actor) return `/u/${n.actor.username}`;
+  if ((n.type === "follow" || n.type === "follow_request") && n.actor) return `/u/${n.actor.username}`;
   if (n.post) return `/restaurant/${n.post.restaurant.placeId}`;
   return undefined;
 }
@@ -35,12 +38,26 @@ export default async function NotificationsPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/sign-in");
 
-  const items = await getNotificationsForUser(session.user.id);
+  const [items, requests] = await Promise.all([
+    getNotificationsForUser(session.user.id),
+    getPendingFollowRequests(session.user.id),
+  ]);
 
   return (
     <main className="flex-1 flex flex-col">
       <AppHeader title="Notifications" />
       <MarkNotificationsRead />
+
+      {requests.length > 0 && (
+        <div className="border-b border-dark/10">
+          <h2 className="px-4 pt-3 pb-1 text-xs font-semibold text-muted uppercase tracking-wide">Follow requests</h2>
+          <div className="divide-y divide-dark/10">
+            {requests.map((u) => (
+              <UserRow key={u.id} user={u} right={<FollowRequestActions followerId={u.id} />} />
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-col divide-y divide-dark/10">
         {items.length === 0 ? (

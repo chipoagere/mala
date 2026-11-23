@@ -53,6 +53,32 @@ export async function updateProfile(formData: FormData) {
   return { ok: true };
 }
 
+export async function setPrivateAccount(isPrivate: boolean) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  await db.update(users).set({ isPrivate }).where(eq(users.id, session.user.id));
+
+  // Going private doesn't retroactively hide you from people who already
+  // follow you — it only changes how *new* follow requests are handled.
+  revalidatePath(`/u/${session.user.username}`);
+  return { ok: true };
+}
+
+export async function deleteAccount() {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  // Every other table's user-owned rows cascade-delete via their FK
+  // (posts, likes, comments, saves, tags, follows, notifications, blocks,
+  // reports) once the user row itself is gone.
+  await db.delete(users).where(eq(users.id, session.user.id));
+
+  return { ok: true };
+}
+
 export async function completeOnboarding() {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in required." };

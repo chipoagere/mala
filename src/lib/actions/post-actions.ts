@@ -37,6 +37,12 @@ export async function createPost(placeId: string, formData: FormData) {
 
   const photos = await uploadPhotos(formData);
 
+  // "Post now" vs "post later": a delay (in minutes) the author chose so
+  // the post doesn't show up anywhere until after they've actually left —
+  // see visibilityFilter in lib/queries.ts.
+  const delayMinutes = Math.max(0, Math.min(1440, Number(formData.get("delayMinutes")) || 0));
+  const visibleAt = new Date(Date.now() + delayMinutes * 60_000);
+
   const db = getDb();
   const [post] = await db
     .insert(posts)
@@ -47,6 +53,7 @@ export async function createPost(placeId: string, formData: FormData) {
       dishName,
       rating,
       photos,
+      visibleAt,
     })
     .returning();
 

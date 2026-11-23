@@ -1,6 +1,20 @@
 import "server-only";
 import { getDb } from "@/db";
-import { restaurants, posts, follows, users, placeSearchCache, likes, comments, saves, postTags, notifications } from "@/db/schema";
+import {
+  restaurants,
+  posts,
+  follows,
+  users,
+  placeSearchCache,
+  likes,
+  comments,
+  saves,
+  postTags,
+  notifications,
+  blocks,
+  reports,
+  placeSuggestions,
+} from "@/db/schema";
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { getPlaceDetails, searchRestaurantsNearby, type PlaceSummary } from "@/lib/places";
 import { haversineKm } from "@/lib/geo";
@@ -292,23 +306,37 @@ export async function getMergedRestaurantIds(restaurantId: string) {
   return [restaurantId, ...dupes.map((d) => d.id)];
 }
 
-export async function getPostsForRestaurant(restaurantId: string) {
+// A post is visible once `visibleAt` has passed ("post later" delays this)
+// — except to its own author, who should still see their own scheduled
+// posts wherever they'd otherwise appear.
+function visibilityFilter(viewerId?: string | null) {
+  const isVisible = lte(posts.visibleAt, new Date());
+  return viewerId ? or(isVisible, eq(posts.userId, viewerId)) : isVisible;
+}
+
+export async function getPostsForRestaurant(restaurantId: string, viewerId?: string | null) {
   const db = getDb();
   const ids = await getMergedRestaurantIds(restaurantId);
   return db.query.posts.findMany({
-    where: inArray(posts.restaurantId, ids),
+    where: and(inArray(posts.restaurantId, ids), visibilityFilter(viewerId)),
     orderBy: desc(posts.createdAt),
     with: { user: true },
   });
 }
 
-export async function getPostsForUser(userId: string) {
+export async function getPostsForUser(userId: string, viewerId?: string | null) {
   const db = getDb();
   return db.query.posts.findMany({
-    where: eq(posts.userId, userId),
+    where: and(eq(posts.userId, userId), visibilityFilter(viewerId)),
     orderBy: desc(posts.createdAt),
     with: { restaurant: true },
   });
+}
+
+export async function getPostCountForUser(userId: string) {
+  const db = getDb();
+  const [row] = await db.select({ count: sql<number>`count(*)` }).from(posts).where(eq(posts.userId, userId));
+  return Number(row?.count ?? 0);
 }
 
 export async function getUserById(id: string) {
@@ -324,8 +352,14 @@ export async function getUserByUsername(username: string) {
 export async function getFollowCounts(userId: string) {
   const db = getDb();
   const [[followers], [following]] = await Promise.all([
-    db.select({ count: sql<number>`count(*)` }).from(follows).where(eq(follows.followingId, userId)),
-    db.select({ count: sql<number>`count(*)` }).from(follows).where(eq(follows.followerId, userId)),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(follows)
+      .where(and(eq(follows.followingId, userId), eq(follows.status, "accepted"))),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(follows)
+      .where(and(eq(follows.followerId, userId), eq(follows.status, "accepted"))),
   ]);
   return { followers: Number(followers?.count ?? 0), following: Number(following?.count ?? 0) };
 }
@@ -333,41 +367,91 @@ export async function getFollowCounts(userId: string) {
 export async function isFollowing(followerId: string, followingId: string) {
   const db = getDb();
   const row = await db.query.follows.findFirst({
-    where: and(eq(follows.followerId, followerId), eq(follows.followingId, followingId)),
+    where: and(eq(follows.followerId, followerId), eq(follows.followingId, followingId), eq(follows.status, "accepted")),
   });
   return !!row;
+}
+
+// "none" | "pending" (request sent, not yet accepted) | "accepted".
+export async function getFollowStatus(followerId: string, followingId: string) {
+  const db = getDb();
+  const row = await db.query.follows.findFirst({
+    where: and(eq(follows.followerId, followerId), eq(follows.followingId, followingId)),
+  });
+  return row?.status ?? "none";
+}
+
+export async function getPendingFollowRequests(userId: string) {
+  const db = getDb();
+  const rows = await db.query.follows.findMany({
+    where: and(eq(follows.followingId, userId), eq(follows.status, "pending")),
+    orderBy: desc(follows.createdAt),
+    with: { follower: true },
+  });
+  return rows.map((r) => r.follower);
 }
 
 export async function getFollowingSet(followerId: string, targetIds: string[]) {
   if (targetIds.length === 0) return new Set<string>();
   const db = getDb();
   const rows = await db.query.follows.findMany({
-    where: and(eq(follows.followerId, followerId), inArray(follows.followingId, targetIds)),
+    where: and(eq(follows.followerId, followerId), inArray(follows.followingId, targetIds), eq(follows.status, "accepted")),
   });
   return new Set(rows.map((r) => r.followingId));
 }
 
+// Ids to exclude from discovery surfaces (search, suggestions) — anyone
+// blocked in either direction.
+export async function getBlockedIds(userId: string) {
+  const db = getDb();
+  const rows = await db.query.blocks.findMany({
+    where: or(eq(blocks.blockerId, userId), eq(blocks.blockedId, userId)),
+  });
+  const ids = new Set<string>();
+  for (const r of rows) {
+    ids.add(r.blockerId === userId ? r.blockedId : r.blockerId);
+  }
+  return ids;
+}
+
+export async function isBlocked(userId: string, otherUserId: string) {
+  const db = getDb();
+  const row = await db.query.blocks.findFirst({
+    where: or(
+      and(eq(blocks.blockerId, userId), eq(blocks.blockedId, otherUserId)),
+      and(eq(blocks.blockerId, otherUserId), eq(blocks.blockedId, userId)),
+    ),
+  });
+  return !!row;
+}
+
 export async function getFeedForUser(userId: string, limit = 30) {
   const db = getDb();
-  const followed = await db.query.follows.findMany({ where: eq(follows.followerId, userId) });
+  const followed = await db.query.follows.findMany({
+    where: and(eq(follows.followerId, userId), eq(follows.status, "accepted")),
+  });
   const followedIds = followed.map((f) => f.followingId);
   if (followedIds.length === 0) return [];
 
   return db.query.posts.findMany({
-    where: inArray(posts.userId, followedIds),
+    where: and(inArray(posts.userId, followedIds), lte(posts.visibleAt, new Date())),
     orderBy: desc(posts.createdAt),
     limit,
     with: { user: true, restaurant: true },
   });
 }
 
-export async function getTrendingNearby(limit = 20) {
+export async function getTrendingNearby(limit = 20, viewerId?: string | null) {
   const db = getDb();
-  return db.query.posts.findMany({
+  const excludeIds = viewerId ? await getBlockedIds(viewerId) : new Set<string>();
+
+  const rows = await db.query.posts.findMany({
+    where: lte(posts.visibleAt, new Date()),
     orderBy: desc(posts.createdAt),
-    limit,
+    limit: limit + excludeIds.size,
     with: { user: true, restaurant: true },
   });
+  return rows.filter((p) => !excludeIds.has(p.userId)).slice(0, limit);
 }
 
 export async function searchUsers(query: string, excludeUserId?: string, limit = 20) {
@@ -376,13 +460,16 @@ export async function searchUsers(query: string, excludeUserId?: string, limit =
 
   const db = getDb();
   const pattern = `%${trimmed}%`;
-  return db.query.users.findMany({
+  const blockedIds = excludeUserId ? await getBlockedIds(excludeUserId) : new Set<string>();
+
+  const rows = await db.query.users.findMany({
     where: and(
       or(ilike(users.name, pattern), ilike(users.username, pattern)),
       excludeUserId ? ne(users.id, excludeUserId) : undefined,
     ),
-    limit,
+    limit: limit + blockedIds.size,
   });
+  return rows.filter((u) => !blockedIds.has(u.id)).slice(0, limit);
 }
 
 // Suggests people to follow, scored by two signals: mutual connections
@@ -398,9 +485,12 @@ const POPULAR_FALLBACK_WEIGHT = 0.1;
 export async function getSuggestedUsers(userId: string, limit = 10) {
   const db = getDb();
 
-  const followingRows = await db.query.follows.findMany({ where: eq(follows.followerId, userId) });
+  const [followingRows, blockedIds] = await Promise.all([
+    db.query.follows.findMany({ where: eq(follows.followerId, userId) }),
+    getBlockedIds(userId),
+  ]);
   const followingIds = followingRows.map((f) => f.followingId);
-  const excludeIds = [...followingIds, userId];
+  const excludeIds = [...followingIds, userId, ...blockedIds];
 
   const myRestaurantRows = await db
     .selectDistinct({ restaurantId: posts.restaurantId })
@@ -580,6 +670,35 @@ export async function getUnreadNotificationCount(userId: string) {
     .from(notifications)
     .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
   return Number(row?.count ?? 0);
+}
+
+export async function getBlockedUsers(userId: string) {
+  const db = getDb();
+  const rows = await db.query.blocks.findMany({ where: eq(blocks.blockerId, userId), with: { blocked: true } });
+  return rows.map((r) => r.blocked);
+}
+
+export async function getPendingReports() {
+  const db = getDb();
+  return db.query.reports.findMany({
+    where: eq(reports.status, "pending"),
+    orderBy: desc(reports.createdAt),
+    with: {
+      reporter: true,
+      reportedUser: true,
+      reportedPost: { with: { user: true, restaurant: true } },
+      reportedComment: { with: { user: true } },
+    },
+  });
+}
+
+export async function getPendingPlaceSuggestions() {
+  const db = getDb();
+  return db.query.placeSuggestions.findMany({
+    where: eq(placeSuggestions.status, "pending"),
+    orderBy: desc(placeSuggestions.createdAt),
+    with: { submittedByUser: true, restaurant: true },
+  });
 }
 
 export async function getRestaurantsForUser(userId: string) {

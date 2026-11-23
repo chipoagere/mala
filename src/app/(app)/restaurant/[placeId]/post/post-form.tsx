@@ -6,8 +6,16 @@ import { Button } from "@/components/ui/button";
 import { RatingFacePicker } from "@/components/mala-rating-faces";
 import { TagFriendsInput } from "@/components/tag-friends-input";
 
+const WHEN_OPTIONS = [
+  { label: "Now", minutes: 0 },
+  { label: "In 1 hour", minutes: 60 },
+  { label: "Tonight", minutes: 240 },
+  { label: "Tomorrow", minutes: 1440 },
+];
+
 export function PostForm({ placeId }: { placeId: string }) {
   const [rating, setRating] = useState<number | null>(null);
+  const [delayMinutes, setDelayMinutes] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -18,6 +26,7 @@ export function PostForm({ placeId }: { placeId: string }) {
       return;
     }
     formData.set("rating", String(rating));
+    formData.set("delayMinutes", String(delayMinutes));
     startTransition(async () => {
       const result = await createPost(placeId, formData);
       if (result?.error) setError(result.error);
@@ -46,6 +55,27 @@ export function PostForm({ placeId }: { placeId: string }) {
         className="field resize-none"
       />
 
+      <div>
+        <label className="text-xs font-semibold text-muted uppercase tracking-wide">When should this post?</label>
+        <p className="text-xs text-muted mt-0.5">
+          Posting never shares your live location — choose &quot;later&quot; to share after you&apos;ve left.
+        </p>
+        <div className="flex gap-2 mt-2 flex-wrap">
+          {WHEN_OPTIONS.map((opt) => (
+            <button
+              key={opt.minutes}
+              type="button"
+              onClick={() => setDelayMinutes(opt.minutes)}
+              className={`pill text-xs font-semibold px-3 py-1.5 border ${
+                delayMinutes === opt.minutes ? "bg-dark text-white border-dark" : "border-dark/15 text-dark"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <TagFriendsInput />
 
       <div>
@@ -62,7 +92,7 @@ export function PostForm({ placeId }: { placeId: string }) {
       {error && <p className="text-xs text-dark font-semibold underline decoration-dark/30">{error}</p>}
 
       <Button type="submit" disabled={pending}>
-        {pending ? "Posting…" : "Post"}
+        {pending ? "Posting…" : delayMinutes > 0 ? "Schedule post" : "Post"}
       </Button>
     </form>
   );

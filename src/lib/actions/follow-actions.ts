@@ -1,7 +1,7 @@
 "use server";
 
 import { getDb } from "@/db";
-import { follows } from "@/db/schema";
+import { follows, users, blocks } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
@@ -13,19 +13,33 @@ export async function followUser(targetUserId: string, targetUsername: string) {
   if (session.user.id === targetUserId) return { error: "You can't follow yourself." };
 
   const db = getDb();
+
+  const blocked = await db.query.blocks.findFirst({
+    where: and(eq(blocks.blockerId, targetUserId), eq(blocks.blockedId, session.user.id)),
+  });
+  if (blocked) return { error: "You can't follow this user." };
+
+  const target = await db.query.users.findFirst({ where: eq(users.id, targetUserId) });
+  if (!target) return { error: "User not found." };
+
+  const status = target.isPrivate ? "pending" : "accepted";
   const [inserted] = await db
     .insert(follows)
-    .values({ followerId: session.user.id, followingId: targetUserId })
+    .values({ followerId: session.user.id, followingId: targetUserId, status })
     .onConflictDoNothing()
     .returning();
 
   if (inserted) {
-    await notify({ userId: targetUserId, type: "follow", actorId: session.user.id });
+    await notify({
+      userId: targetUserId,
+      type: status === "pending" ? "follow_request" : "follow",
+      actorId: session.user.id,
+    });
   }
 
   revalidatePath(`/u/${targetUsername}`);
   revalidatePath("/feed");
-  return { ok: true };
+  return { ok: true, pending: status === "pending" };
 }
 
 export async function unfollowUser(targetUserId: string, targetUsername: string) {
@@ -39,5 +53,34 @@ export async function unfollowUser(targetUserId: string, targetUsername: string)
 
   revalidatePath(`/u/${targetUsername}`);
   revalidatePath("/feed");
+  return { ok: true };
+}
+
+export async function acceptFollowRequest(followerId: string) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  await db
+    .update(follows)
+    .set({ status: "accepted" })
+    .where(and(eq(follows.followerId, followerId), eq(follows.followingId, session.user.id)));
+
+  await notify({ userId: followerId, type: "follow", actorId: session.user.id });
+
+  revalidatePath("/notifications");
+  return { ok: true };
+}
+
+export async function declineFollowRequest(followerId: string) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  await db
+    .delete(follows)
+    .where(and(eq(follows.followerId, followerId), eq(follows.followingId, session.user.id)));
+
+  revalidatePath("/notifications");
   return { ok: true };
 }

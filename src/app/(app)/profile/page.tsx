@@ -10,7 +10,7 @@ export default async function ProfilePage() {
 
   const [user, posts, followCounts, places, streak, savedPlaces] = await Promise.all([
     getUserById(session.user.id),
-    getPostsForUser(session.user.id),
+    getPostsForUser(session.user.id, session.user.id),
     getFollowCounts(session.user.id),
     getRestaurantsForUser(session.user.id),
     getStreak(session.user.id),

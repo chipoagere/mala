@@ -6,6 +6,7 @@ import { RatingFace } from "@/components/mala-rating-faces";
 import { DeletePostButton } from "@/app/(app)/restaurant/[placeId]/delete-post-button";
 import { UserAvatar } from "@/components/user-row";
 import { ShareButton } from "@/components/share-button";
+import { ReportButton } from "@/components/report-button";
 import { likePost, unlikePost, addComment, fetchComments, toggleSaveRestaurant } from "@/lib/actions/engagement-actions";
 import { timeAgo } from "@/lib/time";
 
@@ -158,7 +159,11 @@ export function PostCard({
           )}
         </div>
         {post.createdAt && <span className="text-xs text-muted shrink-0">{timeAgo(post.createdAt)}</span>}
-        {viewerId === post.userId && <DeletePostButton postId={post.id} />}
+        {viewerId === post.userId ? (
+          <DeletePostButton postId={post.id} />
+        ) : (
+          viewerId && <ReportButton targetType="post" targetId={post.id} />
+        )}
       </div>
 
       {post.photos.length > 0 && (
@@ -235,10 +240,15 @@ export function PostCard({
             <p className="text-xs text-muted">No comments yet.</p>
           ) : (
             comments.map((c) => (
-              <p key={c.id} className="text-sm">
-                <span className="font-semibold mr-1.5">{c.user.name}</span>
-                {c.body}
-              </p>
+              <div key={c.id} className="flex items-start justify-between gap-2">
+                <p className="text-sm">
+                  <span className="font-semibold mr-1.5">{c.user.name}</span>
+                  {c.body}
+                </p>
+                {viewerId && viewerId !== post.userId && !c.id.startsWith("optimistic-") && (
+                  <ReportButton targetType="comment" targetId={c.id} className="shrink-0" />
+                )}
+              </div>
             ))
           )}
           {viewerId && (

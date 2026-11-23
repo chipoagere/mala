@@ -15,7 +15,8 @@ export default async function FeedPage({
   const { tab } = await searchParams;
   const active = tab === "trending" ? "trending" : "following";
 
-  const posts = active === "trending" ? await getTrendingNearby() : await getFeedForUser(session.user.id);
+  const posts =
+    active === "trending" ? await getTrendingNearby(20, session.user.id) : await getFeedForUser(session.user.id);
 
   return (
     <main className="flex-1 flex flex-col">

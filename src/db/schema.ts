@@ -21,8 +21,17 @@ export type SuggestionType = (typeof suggestionTypeEnum)[number];
 export const suggestionStatusEnum = ["pending", "reviewed", "dismissed"] as const;
 export type SuggestionStatus = (typeof suggestionStatusEnum)[number];
 
-export const notificationTypeEnum = ["follow", "like", "comment", "tag", "streak_risk"] as const;
+export const notificationTypeEnum = ["follow", "follow_request", "like", "comment", "tag", "streak_risk"] as const;
 export type NotificationType = (typeof notificationTypeEnum)[number];
+
+export const followStatusEnum = ["pending", "accepted"] as const;
+export type FollowStatus = (typeof followStatusEnum)[number];
+
+export const reportTargetTypeEnum = ["user", "post", "comment"] as const;
+export type ReportTargetType = (typeof reportTargetTypeEnum)[number];
+
+export const reportStatusEnum = ["pending", "resolved", "dismissed"] as const;
+export type ReportStatus = (typeof reportStatusEnum)[number];
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -34,6 +43,8 @@ export const users = pgTable("users", {
   bio: text("bio"),
   ageConfirmed: boolean("age_confirmed").notNull().default(false),
   onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
+  isPrivate: boolean("is_private").notNull().default(false),
+  isAdmin: boolean("is_admin").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -83,6 +94,11 @@ export const posts = pgTable("posts", {
   promoted: boolean("promoted").notNull().default(false),
   promotedUntil: timestamp("promoted_until", { withTimezone: true }),
 
+  // "Post now" vs "post later": defaults to createdAt (post now), or a future
+  // time the author chose so the post doesn't appear — anywhere — until
+  // after they've actually left, without changing when it was created.
+  visibleAt: timestamp("visible_at", { withTimezone: true }).notNull().defaultNow(),
+
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -95,6 +111,9 @@ export const follows = pgTable(
     followingId: uuid("following_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // "accepted" immediately unless the target is private, in which case it
+    // starts "pending" until they approve it (see follow-actions.ts).
+    status: text("status", { enum: followStatusEnum }).notNull().default("accepted"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("follows_follower_following_idx").on(t.followerId, t.followingId)],
@@ -126,6 +145,11 @@ export const placeSuggestions = pgTable("place_suggestions", {
   status: text("status", { enum: suggestionStatusEnum }).notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const placeSuggestionsRelations = relations(placeSuggestions, ({ one }) => ({
+  submittedByUser: one(users, { fields: [placeSuggestions.submittedBy], references: [users.id] }),
+  restaurant: one(restaurants, { fields: [placeSuggestions.restaurantId], references: [restaurants.id] }),
+}));
 
 export const likes = pgTable(
   "likes",
@@ -201,6 +225,40 @@ export const notifications = pgTable("notifications", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const blocks = pgTable(
+  "blocks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    blockerId: uuid("blocker_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedId: uuid("blocked_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("blocks_blocker_blocked_idx").on(t.blockerId, t.blockedId)],
+);
+
+// Polymorphic-by-column rather than a generic (type, id) pair, so the right
+// foreign key still enforces referential integrity for whichever one of
+// these a given report is about.
+export const reports = pgTable("reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  reporterId: uuid("reporter_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  targetType: text("target_type", { enum: reportTargetTypeEnum }).notNull(),
+  reportedUserId: uuid("reported_user_id").references(() => users.id, { onDelete: "cascade" }),
+  reportedPostId: uuid("reported_post_id").references(() => posts.id, { onDelete: "cascade" }),
+  reportedCommentId: uuid("reported_comment_id").references(() => comments.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  status: text("status", { enum: reportStatusEnum }).notNull().default("pending"),
+  resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   posts: many(posts),
   restaurantsOwned: many(restaurants),
@@ -249,4 +307,16 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
   actor: one(users, { fields: [notifications.actorId], references: [users.id] }),
   post: one(posts, { fields: [notifications.postId], references: [posts.id] }),
   comment: one(comments, { fields: [notifications.commentId], references: [comments.id] }),
+}));
+
+export const blocksRelations = relations(blocks, ({ one }) => ({
+  blocker: one(users, { fields: [blocks.blockerId], references: [users.id] }),
+  blocked: one(users, { fields: [blocks.blockedId], references: [users.id] }),
+}));
+
+export const reportsRelations = relations(reports, ({ one }) => ({
+  reporter: one(users, { fields: [reports.reporterId], references: [users.id] }),
+  reportedUser: one(users, { fields: [reports.reportedUserId], references: [users.id] }),
+  reportedPost: one(posts, { fields: [reports.reportedPostId], references: [posts.id] }),
+  reportedComment: one(comments, { fields: [reports.reportedCommentId], references: [comments.id] }),
 }));
