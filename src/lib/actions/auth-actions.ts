@@ -34,10 +34,14 @@ export async function signUp(formData: FormData) {
     .trim()
     .toLowerCase();
   const password = String(formData.get("password") || "");
-  const callbackUrl = String(formData.get("callbackUrl") || "/map");
+  const ageConfirmed = formData.get("ageConfirmed") === "on";
+  const callbackUrl = String(formData.get("callbackUrl") || "/onboarding");
 
   if (!name || !email || password.length < 6) {
     return { error: "Please fill in your name, email, and a password of at least 6 characters." };
+  }
+  if (!ageConfirmed) {
+    return { error: "You must confirm you're 16 or older to sign up." };
   }
 
   const db = getDb();
@@ -47,7 +51,7 @@ export async function signUp(formData: FormData) {
   const passwordHash = await bcrypt.hash(password, 10);
   const username = await uniqueUsername(db, slugify(name));
 
-  await db.insert(users).values({ name, email, passwordHash, username });
+  await db.insert(users).values({ name, email, passwordHash, username, ageConfirmed: true });
 
   await authSignIn("credentials", { email, password, redirectTo: callbackUrl });
 }

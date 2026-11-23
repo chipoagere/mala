@@ -28,7 +28,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) return null;
 
-        return { id: user.id, name: user.name, email: user.email, username: user.username, image: user.image };
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          username: user.username,
+          image: user.image,
+          onboarded: !!user.onboardingCompletedAt,
+        };
       },
     }),
   ],
@@ -37,6 +44,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         token.id = user.id;
         token.username = user.username;
+        token.onboarded = user.onboarded;
       }
       if (trigger === "update" && token.id) {
         const db = getDb();
@@ -45,6 +53,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.username = fresh.username;
           token.name = fresh.name;
           token.picture = fresh.image;
+          token.onboarded = !!fresh.onboardingCompletedAt;
         }
       }
       return token;
@@ -53,6 +62,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (session.user) {
         session.user.id = token.id as string;
         session.user.username = token.username as string;
+        session.user.onboarded = !!token.onboarded;
       }
       return session;
     },

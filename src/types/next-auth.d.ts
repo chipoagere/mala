@@ -5,10 +5,12 @@ declare module "next-auth" {
     user: {
       id: string;
       username: string;
+      onboarded: boolean;
     } & DefaultSession["user"];
   }
 
   interface User {
     username?: string;
+    onboarded?: boolean;
   }
 }

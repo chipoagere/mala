@@ -32,6 +32,8 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   image: text("image"),
   bio: text("bio"),
+  ageConfirmed: boolean("age_confirmed").notNull().default(false),
+  onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

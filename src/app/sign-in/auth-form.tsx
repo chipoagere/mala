@@ -39,6 +39,13 @@ export function AuthForm({ mode, callbackUrl }: { mode: "sign-in" | "sign-up"; c
           className="field"
         />
 
+        {mode === "sign-up" && (
+          <label className="flex items-start gap-2 text-xs text-muted">
+            <input type="checkbox" name="ageConfirmed" required className="mt-0.5" />
+            I confirm I&apos;m 16 years old or older.
+          </label>
+        )}
+
         {error && <p className="text-xs text-dark font-semibold underline decoration-dark/30">{error}</p>}
 
         <Button type="submit" disabled={pending} className="mt-1">

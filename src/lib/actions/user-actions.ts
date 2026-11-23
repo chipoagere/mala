@@ -52,3 +52,16 @@ export async function updateProfile(formData: FormData) {
   if (username !== session.user.username) revalidatePath(`/u/${username}`);
   return { ok: true };
 }
+
+export async function completeOnboarding() {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  await db
+    .update(users)
+    .set({ onboardingCompletedAt: new Date() })
+    .where(eq(users.id, session.user.id));
+
+  return { ok: true };
+}

@@ -13,6 +13,13 @@ export default auth((req) => {
     signInUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(signInUrl);
   }
+
+  // Signed in but hasn't finished onboarding (username/photo, location,
+  // follow a few people, first post) — steer everywhere except onboarding
+  // itself there until it's done.
+  if (req.auth && !req.auth.user?.onboarded && pathname !== "/onboarding" && needsAuth) {
+    return NextResponse.redirect(new URL("/onboarding", req.nextUrl.origin));
+  }
 });
 
 export const config = {
