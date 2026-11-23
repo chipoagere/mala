@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb } from "@/db";
 import { restaurants, posts, follows, users, placeSearchCache } from "@/db/schema";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { getPlaceDetails, searchRestaurantsNearby, type PlaceSummary } from "@/lib/places";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -208,6 +208,15 @@ export async function isFollowing(followerId: string, followingId: string) {
   return !!row;
 }
 
+export async function getFollowingSet(followerId: string, targetIds: string[]) {
+  if (targetIds.length === 0) return new Set<string>();
+  const db = getDb();
+  const rows = await db.query.follows.findMany({
+    where: and(eq(follows.followerId, followerId), inArray(follows.followingId, targetIds)),
+  });
+  return new Set(rows.map((r) => r.followingId));
+}
+
 export async function getFeedForUser(userId: string, limit = 30) {
   const db = getDb();
   const followed = await db.query.follows.findMany({ where: eq(follows.followerId, userId) });
@@ -229,6 +238,87 @@ export async function getTrendingNearby(limit = 20) {
     limit,
     with: { user: true, restaurant: true },
   });
+}
+
+export async function searchUsers(query: string, excludeUserId?: string, limit = 20) {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  const db = getDb();
+  const pattern = `%${trimmed}%`;
+  return db.query.users.findMany({
+    where: and(
+      or(ilike(users.name, pattern), ilike(users.username, pattern)),
+      excludeUserId ? ne(users.id, excludeUserId) : undefined,
+    ),
+    limit,
+  });
+}
+
+// Suggests people to follow, scored by two signals: mutual connections
+// (people already-followed people follow, weighted higher since that's a
+// stronger social signal) and co-diners (people who've posted at the same
+// restaurants the viewer has, weighted lower — shared taste, not necessarily
+// a relationship). Falls back to the most-followed users overall so a
+// brand-new account with no follows/posts still sees suggestions.
+const MUTUAL_WEIGHT = 2;
+const CO_DINER_WEIGHT = 1;
+const POPULAR_FALLBACK_WEIGHT = 0.1;
+
+export async function getSuggestedUsers(userId: string, limit = 10) {
+  const db = getDb();
+
+  const followingRows = await db.query.follows.findMany({ where: eq(follows.followerId, userId) });
+  const followingIds = followingRows.map((f) => f.followingId);
+  const excludeIds = [...followingIds, userId];
+
+  const myRestaurantRows = await db
+    .selectDistinct({ restaurantId: posts.restaurantId })
+    .from(posts)
+    .where(eq(posts.userId, userId));
+  const myRestaurantIds = myRestaurantRows.map((r) => r.restaurantId);
+
+  const scores = new Map<string, number>();
+
+  if (followingIds.length > 0) {
+    const mutuals = await db
+      .select({ id: follows.followingId, count: sql<number>`count(*)` })
+      .from(follows)
+      .where(and(inArray(follows.followerId, followingIds), notInArray(follows.followingId, excludeIds)))
+      .groupBy(follows.followingId);
+    for (const m of mutuals) scores.set(m.id, (scores.get(m.id) ?? 0) + Number(m.count) * MUTUAL_WEIGHT);
+  }
+
+  if (myRestaurantIds.length > 0) {
+    const coDiners = await db
+      .select({ id: posts.userId, count: sql<number>`count(distinct ${posts.restaurantId})` })
+      .from(posts)
+      .where(and(inArray(posts.restaurantId, myRestaurantIds), notInArray(posts.userId, excludeIds)))
+      .groupBy(posts.userId);
+    for (const c of coDiners) scores.set(c.id, (scores.get(c.id) ?? 0) + Number(c.count) * CO_DINER_WEIGHT);
+  }
+
+  if (scores.size < limit) {
+    const popular = await db
+      .select({ id: follows.followingId, count: sql<number>`count(*)` })
+      .from(follows)
+      .where(notInArray(follows.followingId, excludeIds))
+      .groupBy(follows.followingId)
+      .orderBy(desc(sql`count(*)`))
+      .limit(limit);
+    for (const p of popular) {
+      if (!scores.has(p.id)) scores.set(p.id, Number(p.count) * POPULAR_FALLBACK_WEIGHT);
+    }
+  }
+
+  if (scores.size === 0) return [];
+
+  const candidateUsers = await db.query.users.findMany({ where: inArray(users.id, [...scores.keys()]) });
+  return candidateUsers
+    .map((user) => ({ user, score: scores.get(user.id) ?? 0 }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((row) => row.user);
 }
 
 export async function getRestaurantsForUser(userId: string) {
