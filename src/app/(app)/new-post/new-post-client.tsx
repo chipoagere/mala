@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DEFAULT_CENTER } from "@/lib/geo";
 import { buildRestaurantHref } from "@/lib/restaurant-link";
+import { LocationSearch } from "@/components/map/location-search";
 
 type Place = {
   placeId: string;
@@ -19,28 +20,31 @@ export function NewPostClient() {
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [locationLabel, setLocationLabel] = useState<string | null>(null);
+
+  // A wide radius so every restaurant around wherever we're centered is
+  // searchable here, not just the handful within easy walking distance.
+  const loadPlaces = useCallback((c: { lat: number; lng: number }) => {
+    setLoading(true);
+    fetch(`/api/places/search?lat=${c.lat}&lng=${c.lng}&radiusM=20000`)
+      .then((res) => res.json())
+      .then((data: { places: Place[] }) => setPlaces(data.places || []))
+      .catch(() => setPlaces([]))
+      .finally(() => setLoading(false));
+  }, []);
 
   useEffect(() => {
-    const center = { ...DEFAULT_CENTER };
-    const load = (c: { lat: number; lng: number }) => {
-      // A wide radius so every restaurant in the city is searchable here, not
-      // just the handful within easy walking distance.
-      fetch(`/api/places/search?lat=${c.lat}&lng=${c.lng}&radiusM=20000`)
-        .then((res) => res.json())
-        .then((data: { places: Place[] }) => setPlaces(data.places || []))
-        .catch(() => setPlaces([]))
-        .finally(() => setLoading(false));
-    };
-
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (pos) => load({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => load(center),
+        (pos) => loadPlaces({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => loadPlaces(DEFAULT_CENTER),
         { timeout: 5000 },
       );
     } else {
-      load(center);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      loadPlaces(DEFAULT_CENTER);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filtered = useMemo(() => {
@@ -51,10 +55,18 @@ export function NewPostClient() {
 
   return (
     <div className="flex-1 flex flex-col">
-      <div className="px-4 py-3 border-b border-dark/10">
+      <div className="px-4 py-3 border-b border-dark/10 flex flex-col gap-2">
+        <LocationSearch
+          placeholder="Post somewhere else — search any city or address"
+          onSelect={(r) => {
+            setLocationLabel(r.label);
+            loadPlaces({ lat: r.lat, lng: r.lng });
+          }}
+        />
+        {locationLabel && <p className="text-xs text-muted truncate">Near {locationLabel}</p>}
         <input
           className="field w-full"
-          placeholder="Search all restaurants"
+          placeholder="Search restaurants by name"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

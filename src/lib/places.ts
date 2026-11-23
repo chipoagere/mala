@@ -125,3 +125,26 @@ export async function getPlaceDetails(placeId: string): Promise<PlaceSummary | n
   const elements = await overpassQuery(query);
   return elements[0] ? normalize(elements[0]) : null;
 }
+
+export type GeocodeResult = { label: string; lat: number; lng: number };
+
+// Free, keyless, worldwide place/address search via OSM's own geocoder —
+// lets the map jump to any city or address on Earth instead of only
+// wherever geolocation or manual panning lands. Usage policy caps this at
+// ~1 request/second, so callers must debounce (see location-search.tsx).
+const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
+
+export async function geocodePlace(query: string): Promise<GeocodeResult[]> {
+  const url = `${NOMINATIM_URL}?${new URLSearchParams({ q: query, format: "jsonv2", limit: "5" })}`;
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": USER_AGENT, "Accept-Language": "en" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    const data: { display_name: string; lat: string; lon: string }[] = await res.json();
+    return data.map((r) => ({ label: r.display_name, lat: Number(r.lat), lng: Number(r.lon) }));
+  } catch {
+    return [];
+  }
+}

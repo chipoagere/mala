@@ -123,9 +123,12 @@ export function RestaurantMap({
     // Skip the jump if we're already there — otherwise this feeds back into
     // the moveend handler below (which reports the new center up to the
     // parent, which passes it back down as this same `center` prop) for an
-    // infinite loop, since jumpTo fires moveend even for a no-op move.
+    // infinite loop, since jumpTo fires moveend even for a no-op move. The
+    // threshold (~11m) is loose on purpose: MapLibre's internal Mercator
+    // projection round-trips through float32, so getCenter() after a jumpTo
+    // can come back with far more drift than float64 equality would allow.
     const current = map.getCenter();
-    if (Math.abs(current.lat - center[0]) < 1e-9 && Math.abs(current.lng - center[1]) < 1e-9) return;
+    if (Math.abs(current.lat - center[0]) < 1e-4 && Math.abs(current.lng - center[1]) < 1e-4) return;
     map.jumpTo({ center: [center[1], center[0]] });
   }, [center]);
 

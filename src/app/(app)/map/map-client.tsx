@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { RestaurantMap } from "@/components/map";
+import { LocationSearch } from "@/components/map/location-search";
 import { DEFAULT_CENTER } from "@/lib/geo";
 
 type Place = {
@@ -71,8 +72,17 @@ export function MapClient() {
         }}
         linkBase="/restaurant"
       />
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 w-[min(90vw,22rem)]">
+        <LocationSearch
+          onSelect={(r) => {
+            const c = { lat: r.lat, lng: r.lng };
+            setCenter(c);
+            loadPlaces(c);
+          }}
+        />
+      </div>
       {loading && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 pill bg-white px-4 py-1.5 text-xs font-semibold shadow-sm">
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 pill bg-white px-4 py-1.5 text-xs font-semibold shadow-sm">
           Finding restaurants…
         </div>
       )}
