@@ -2,7 +2,14 @@ import "server-only";
 
 // Free, keyless restaurant data via OpenStreetMap's Overpass API — no billing
 // account required, same OSM ecosystem the map tiles already use.
-const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
+//
+// The public instance is shared infrastructure: it rate-limits/soft-blocks
+// by source IP under load, which is common for cloud-hosted apps (AWS/GCP/
+// Vercel ranges especially). A single endpoint means a mirror having a bad
+// moment reads as "no restaurants here" for every city, everywhere — so
+// each query tries these independently-run mirrors in order until one
+// actually answers.
+const OVERPASS_URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 const USER_AGENT = "MalaWebApp/1.0 (contact: see app listing)";
 
 export type PlaceSummary = {
@@ -69,23 +76,26 @@ function normalize(el: OverpassElement): PlaceSummary | null {
 }
 
 async function overpassQuery(query: string): Promise<OverpassElement[]> {
-  // The public Overpass instance can be slow (tens of seconds) under load.
-  // A hard timeout means a bad moment reads as "no results" instead of
-  // hanging the request — callers (queries.ts) cache successful results in
-  // Postgres so most real traffic never waits on Overpass at all.
-  try {
-    const res = await fetch(OVERPASS_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain", "User-Agent": USER_AGENT },
-      body: query,
-      signal: AbortSignal.timeout(45000),
-    });
-    if (!res.ok) return [];
-    const data: { elements?: OverpassElement[] } = await res.json();
-    return data.elements ?? [];
-  } catch {
-    return [];
+  // Each mirror gets its own bounded timeout so one bad/overloaded instance
+  // doesn't eat the whole request budget before the next mirror gets a
+  // turn — callers (queries.ts) cache successful results in Postgres so
+  // most real traffic never waits on Overpass at all regardless.
+  for (const url of OVERPASS_URLS) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain", "User-Agent": USER_AGENT },
+        body: query,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) continue;
+      const data: { elements?: OverpassElement[] } = await res.json();
+      return data.elements ?? [];
+    } catch {
+      // Try the next mirror.
+    }
   }
+  return [];
 }
 
 export async function searchRestaurantsNearby({
@@ -97,7 +107,10 @@ export async function searchRestaurantsNearby({
   lng: number;
   radiusM?: number;
 }): Promise<PlaceSummary[]> {
-  const query = `[out:json][timeout:20];
+  // Kept under the per-mirror fetch timeout (10s) so Overpass's own
+  // server-side timeout elapses first, returning whatever it found instead
+  // of our client abort cutting it off with nothing.
+  const query = `[out:json][timeout:8];
 (
   node["amenity"~"^(restaurant|fast_food|cafe)$"](around:${radiusM},${lat},${lng});
   way["amenity"~"^(restaurant|fast_food|cafe)$"](around:${radiusM},${lat},${lng});
