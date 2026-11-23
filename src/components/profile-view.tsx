@@ -83,7 +83,7 @@ export function ProfileView({
         <div className="mt-3 flex gap-2">
           {isSelf ? (
             <>
-              <ProfileEditForm name={user.name} bio={user.bio} />
+              <ProfileEditForm name={user.name} username={user.username} bio={user.bio} image={user.image} />
               {onSignOut && (
                 <form action={onSignOut}>
                   <Button type="submit" variant="secondary">

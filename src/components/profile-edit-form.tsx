@@ -1,12 +1,25 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useSession } from "next-auth/react";
 import { updateProfile } from "@/lib/actions/user-actions";
 import { Button } from "@/components/ui/button";
 
-export function ProfileEditForm({ name, bio }: { name: string; bio: string | null }) {
+export function ProfileEditForm({
+  name,
+  username,
+  bio,
+  image,
+}: {
+  name: string;
+  username: string;
+  bio: string | null;
+  image: string | null;
+}) {
+  const { update } = useSession();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   if (!open) {
@@ -23,13 +36,40 @@ export function ProfileEditForm({ name, bio }: { name: string; bio: string | nul
         setError(null);
         startTransition(async () => {
           const result = await updateProfile(formData);
-          if (result?.error) setError(result.error);
-          else setOpen(false);
+          if (result?.error) {
+            setError(result.error);
+          } else {
+            await update();
+            setPreview(null);
+            setOpen(false);
+          }
         });
       }}
       className="flex flex-col gap-2 w-full max-w-xs text-left"
     >
+      <label className="self-center cursor-pointer">
+        {preview || image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview ?? image ?? undefined} alt="" className="w-16 h-16 rounded-full object-cover" />
+        ) : (
+          <div className="w-16 h-16 rounded-full bg-cream flex items-center justify-center text-xs text-muted font-semibold">
+            Add photo
+          </div>
+        )}
+        <input
+          type="file"
+          name="avatar"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) setPreview(URL.createObjectURL(file));
+          }}
+        />
+      </label>
+
       <input name="name" defaultValue={name} className="field" placeholder="Name" />
+      <input name="username" defaultValue={username} className="field" placeholder="Username" />
       <textarea name="bio" defaultValue={bio ?? ""} rows={2} className="field resize-none" placeholder="Bio" />
       {error && <p className="text-xs text-gold font-semibold">{error}</p>}
       <div className="flex gap-2">

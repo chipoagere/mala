@@ -33,10 +33,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         token.id = user.id;
         token.username = user.username;
+      }
+      if (trigger === "update" && token.id) {
+        const db = getDb();
+        const fresh = await db.query.users.findFirst({ where: eq(users.id, token.id as string) });
+        if (fresh) {
+          token.username = fresh.username;
+          token.name = fresh.name;
+          token.picture = fresh.image;
+        }
       }
       return token;
     },

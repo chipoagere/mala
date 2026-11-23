@@ -46,9 +46,16 @@ function MoveWatcher({ onMove }: { onMove: (center: { lat: number; lng: number }
 
 const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_API_KEY;
 
+// Wikimedia's basemap — open, keyless (no account needed, unlike CARTO's
+// raster tiles which now gate behind an API key), and a cleaner, lighter
+// style than stock OSM Mapnik tiles.
 const TILE_URL = MAPTILER_KEY
   ? `https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=${MAPTILER_KEY}`
-  : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  : "https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}{r}.png";
+
+const TILE_ATTRIBUTION = MAPTILER_KEY
+  ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  : 'Wikimedia maps | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 export function RestaurantMap({
   center,
@@ -67,10 +74,7 @@ export function RestaurantMap({
 }) {
   return (
     <MapContainer center={center} zoom={14} className="leaflet-container" scrollWheelZoom>
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url={TILE_URL}
-      />
+      <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} subdomains="abcd" detectRetina maxZoom={20} />
       <Recenter center={center} />
       {onMove && <MoveWatcher onMove={onMove} />}
       {you && <Marker position={you} icon={youPin} />}
