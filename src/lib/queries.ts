@@ -73,11 +73,60 @@ async function getKnownRestaurantsNear(lat: number, lng: number, radiusM: number
   }));
 }
 
+export type PlaceWithPostInfo = PlaceSummary & { postCount: number; latestPhoto: string | null };
+
+// Pins on the map show a tiny circular photo once a place has a post — this
+// looks up, for a batch of already-known placeIds, how many posts each has
+// and the most recent post's first photo. Only placeIds matching a row we
+// already have (i.e. someone's posted or viewed it before) can have posts,
+// so places Overpass returned that we've never touched get zero/none back.
+async function attachPostInfo(places: PlaceSummary[]): Promise<PlaceWithPostInfo[]> {
+  if (places.length === 0) return [];
+  const db = getDb();
+  const placeIds = places.map((p) => p.placeId);
+
+  const restaurantRows = await db.query.restaurants.findMany({
+    where: inArray(restaurants.placeId, placeIds),
+    columns: { id: true, placeId: true },
+  });
+  if (restaurantRows.length === 0) {
+    return places.map((p) => ({ ...p, postCount: 0, latestPhoto: null }));
+  }
+
+  const idByPlaceId = new Map(restaurantRows.map((r) => [r.placeId, r.id]));
+  const restaurantIds = restaurantRows.map((r) => r.id);
+
+  const [counts, latest] = await Promise.all([
+    db
+      .select({ restaurantId: posts.restaurantId, count: sql<number>`count(*)` })
+      .from(posts)
+      .where(inArray(posts.restaurantId, restaurantIds))
+      .groupBy(posts.restaurantId),
+    db
+      .selectDistinctOn([posts.restaurantId], { restaurantId: posts.restaurantId, photos: posts.photos })
+      .from(posts)
+      .where(inArray(posts.restaurantId, restaurantIds))
+      .orderBy(posts.restaurantId, desc(posts.createdAt)),
+  ]);
+
+  const countByRestaurantId = new Map(counts.map((c) => [c.restaurantId, Number(c.count)]));
+  const photoByRestaurantId = new Map(latest.map((l) => [l.restaurantId, (l.photos as string[])[0] ?? null]));
+
+  return places.map((p) => {
+    const restaurantId = idByPlaceId.get(p.placeId);
+    return {
+      ...p,
+      postCount: restaurantId ? countByRestaurantId.get(restaurantId) ?? 0 : 0,
+      latestPhoto: restaurantId ? photoByRestaurantId.get(restaurantId) ?? null : null,
+    };
+  });
+}
+
 export async function searchRestaurantsNearbyMerged(params: {
   lat: number;
   lng: number;
   radiusM: number;
-}): Promise<PlaceSummary[]> {
+}): Promise<PlaceWithPostInfo[]> {
   const [live, known] = await Promise.all([
     searchRestaurantsNearbyCached(params),
     getKnownRestaurantsNear(params.lat, params.lng, params.radiusM),
@@ -87,7 +136,7 @@ export async function searchRestaurantsNearbyMerged(params: {
   for (const place of known) {
     if (!byPlaceId.has(place.placeId)) byPlaceId.set(place.placeId, place);
   }
-  return [...byPlaceId.values()];
+  return attachPostInfo([...byPlaceId.values()]);
 }
 
 const MERGE_RADIUS_KM = 0.15; // ~150m

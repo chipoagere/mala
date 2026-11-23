@@ -7,6 +7,7 @@ import { buildRestaurantHref } from "@/lib/restaurant-link";
 import { LocationSearch } from "@/components/map/location-search";
 import { formatDistance, formatPlaceMeta, placeLabelText } from "@/lib/place-labels";
 import { SuggestPlaceForm } from "@/components/suggest-place-form";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Place = {
   placeId: string;
@@ -79,7 +80,14 @@ export function NewPostClient() {
 
       <div className="flex-1 flex flex-col divide-y divide-dark/10">
         {loading ? (
-          <p className="text-sm text-muted text-center mt-10">Finding restaurants…</p>
+          <div className="flex flex-col divide-y divide-dark/10">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex flex-col gap-1.5 px-4 py-3">
+                <Skeleton className="h-3.5 w-1/2" />
+                <Skeleton className="h-3 w-1/3" />
+              </div>
+            ))}
+          </div>
         ) : filtered.length === 0 ? (
           <p className="text-sm text-muted text-center mt-10">No restaurants found nearby.</p>
         ) : (

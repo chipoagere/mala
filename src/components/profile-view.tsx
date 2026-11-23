@@ -7,6 +7,7 @@ import { ProfileEditForm } from "@/components/profile-edit-form";
 import { FollowButton } from "@/components/follow-button";
 import { Button } from "@/components/ui/button";
 import { AppHeader } from "@/components/nav/app-header";
+import { UserAvatar } from "@/components/user-row";
 
 type User = typeof usersTable.$inferSelect;
 
@@ -45,14 +46,7 @@ export function ProfileView({
 
       <div className="px-4 py-5">
         <div className="flex items-center gap-5">
-          {user.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={user.image} alt={user.name} className="w-20 h-20 rounded-full object-cover shrink-0" />
-          ) : (
-            <div className="w-20 h-20 rounded-full shrink-0 bg-cream flex items-center justify-center text-2xl font-semibold text-muted">
-              {user.name.charAt(0).toUpperCase()}
-            </div>
-          )}
+          <UserAvatar user={user} size={80} />
 
           <div className="flex items-center gap-5 text-sm flex-1">
             <span className="flex flex-col items-center">

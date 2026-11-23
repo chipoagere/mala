@@ -1,13 +1,11 @@
 @import "tailwindcss";
 
+/* Strictly black, white and grey — photos are the only colour in this app. */
 :root {
   --background: #fafafa;
-  --foreground: #262626;
-  --color-cream: #efefef;
-  --color-spice: #0095f6;
-  --color-spice-dark: #1877f2;
-  --color-gold: #ed4956;
-  --color-dark: #262626;
+  --foreground: #1a1a1a;
+  --color-cream: #f0f0f0;
+  --color-dark: #1a1a1a;
   --color-muted: #8e8e8e;
   --color-white: #ffffff;
 }
@@ -16,9 +14,6 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-cream: var(--color-cream);
-  --color-spice: var(--color-spice);
-  --color-spice-dark: var(--color-spice-dark);
-  --color-gold: var(--color-gold);
   --color-dark: var(--color-dark);
   --color-muted: var(--color-muted);
   --color-white: var(--color-white);
@@ -55,23 +50,22 @@ body {
   background: var(--color-white);
 }
 
-@keyframes mala-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
+/* Shared fade-in for content that replaces a skeleton once it's loaded. */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-.mala-float {
-  animation: mala-float 3.2s ease-in-out infinite;
+.fade-in {
+  animation: fade-in 0.2s ease-out;
 }
 
-@keyframes mala-wiggle {
-  0% { transform: rotate(0deg); }
-  20% { transform: rotate(-8deg); }
-  45% { transform: rotate(8deg); }
-  70% { transform: rotate(-5deg); }
-  100% { transform: rotate(0deg); }
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
 }
-.mala-wiggle {
-  animation: mala-wiggle 0.42s ease-out;
+.skeleton {
+  background: var(--color-cream);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 
 .map-container {

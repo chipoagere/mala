@@ -4,10 +4,10 @@ import Link from "next/link";
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const styles: Record<Variant, string> = {
-  primary: "bg-spice text-white hover:bg-spice-dark",
+  primary: "bg-dark text-white hover:bg-dark/85",
   secondary: "bg-cream text-dark border border-dark/10 hover:bg-dark/10",
   ghost: "bg-transparent text-dark hover:bg-dark/5",
-  danger: "bg-dark text-white hover:bg-dark/80",
+  danger: "bg-white text-dark border border-dark hover:bg-dark hover:text-white",
 };
 
 const base =

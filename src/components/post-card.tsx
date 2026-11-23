@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { RatingFace } from "@/components/mala-rating-faces";
 import { DeletePostButton } from "@/app/(app)/restaurant/[placeId]/delete-post-button";
+import { UserAvatar } from "@/components/user-row";
 
 type Post = {
   id: string;
@@ -9,19 +10,9 @@ type Post = {
   dishName: string | null;
   caption: string | null;
   photos: string[];
-  user: { name: string; username: string };
+  user: { name: string; username: string; image?: string | null };
   restaurant?: { name: string; placeId: string };
 };
-
-function Avatar({ name }: { name: string }) {
-  return (
-    <div className="w-9 h-9 rounded-full shrink-0 bg-gradient-to-br from-gold via-spice to-spice-dark p-[2px]">
-      <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-xs font-semibold text-dark">
-        {name.charAt(0).toUpperCase()}
-      </div>
-    </div>
-  );
-}
 
 export function PostCard({
   post,
@@ -35,7 +26,7 @@ export function PostCard({
   return (
     <article className="bg-white sm:rounded-xl sm:border sm:border-dark/10">
       <div className="flex items-center gap-2.5 px-3 py-2.5">
-        <Avatar name={post.user.name} />
+        <UserAvatar user={post.user} size={36} />
         <div className="flex-1 min-w-0 leading-tight">
           <Link href={`/u/${post.user.username}`} className="font-semibold text-sm block truncate">
             {post.user.name}

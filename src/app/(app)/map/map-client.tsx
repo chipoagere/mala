@@ -13,6 +13,8 @@ type Place = {
   lng: number;
   primaryType: string | null;
   photoUrl: string | null;
+  postCount?: number;
+  latestPhoto?: string | null;
 };
 
 export function MapClient() {
@@ -65,6 +67,7 @@ export function MapClient() {
           address: p.address,
           lat: p.lat,
           lng: p.lng,
+          photo: p.latestPhoto ?? null,
         }))}
         onMove={(c) => {
           setCenter(c);

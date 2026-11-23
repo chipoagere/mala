@@ -56,7 +56,7 @@ export function PostForm({ placeId }: { placeId: string }) {
         />
       </div>
 
-      {error && <p className="text-xs text-gold font-semibold">{error}</p>}
+      {error && <p className="text-xs text-dark font-semibold underline decoration-dark/30">{error}</p>}
 
       <Button type="submit" disabled={pending}>
         {pending ? "Posting…" : "Post"}

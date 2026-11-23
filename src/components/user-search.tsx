@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { UserRow } from "@/components/user-row";
 import { FollowButton } from "@/components/follow-button";
+import { SkeletonUserRow } from "@/components/ui/skeleton";
 
 type UserResult = { id: string; name: string; username: string; image: string | null; isFollowing: boolean };
 
@@ -43,7 +44,10 @@ export function UserSearch({ currentUserId }: { currentUserId?: string }) {
       {trimmed.length >= 2 && (
         <div className="mt-2 divide-y divide-dark/10 border-t border-dark/10">
           {showLoading ? (
-            <p className="text-sm text-muted px-4 py-3">Searching…</p>
+            <>
+              <SkeletonUserRow />
+              <SkeletonUserRow />
+            </>
           ) : visibleResults.length === 0 ? (
             <p className="text-sm text-muted px-4 py-3">No people found.</p>
           ) : (

@@ -2,7 +2,7 @@ import Link from "next/link";
 
 type UserSummary = { id: string; name: string; username: string; image?: string | null };
 
-export function UserAvatar({ user, size = 40 }: { user: UserSummary; size?: number }) {
+export function UserAvatar({ user, size = 40 }: { user: { name: string; image?: string | null }; size?: number }) {
   if (user.image) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -16,12 +16,10 @@ export function UserAvatar({ user, size = 40 }: { user: UserSummary; size?: numb
   }
   return (
     <div
-      style={{ width: size, height: size }}
-      className="rounded-full shrink-0 bg-gradient-to-br from-gold via-spice to-spice-dark p-[2px]"
+      style={{ width: size, height: size, fontSize: Math.max(10, size * 0.38) }}
+      className="rounded-full shrink-0 bg-cream flex items-center justify-center font-semibold text-dark"
     >
-      <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-xs font-semibold text-dark">
-        {user.name.charAt(0).toUpperCase()}
-      </div>
+      {user.name.charAt(0).toUpperCase()}
     </div>
   );
 }

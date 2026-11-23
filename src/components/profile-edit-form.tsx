@@ -71,7 +71,7 @@ export function ProfileEditForm({
       <input name="name" defaultValue={name} className="field" placeholder="Name" />
       <input name="username" defaultValue={username} className="field" placeholder="Username" />
       <textarea name="bio" defaultValue={bio ?? ""} rows={2} className="field resize-none" placeholder="Bio" />
-      {error && <p className="text-xs text-gold font-semibold">{error}</p>}
+      {error && <p className="text-xs text-dark font-semibold underline decoration-dark/30">{error}</p>}
       <div className="flex gap-2">
         <Button type="submit" disabled={pending} className="flex-1">
           {pending ? "Saving…" : "Save"}

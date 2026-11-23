@@ -18,7 +18,7 @@ export function OptionCard({
       type="button"
       onClick={onClick}
       className={`rounded-2xl border-2 px-4 py-3 text-left transition w-full ${
-        selected ? "border-spice bg-spice/10" : "border-dark/10 bg-white hover:border-dark/25"
+        selected ? "border-dark bg-dark/5" : "border-dark/10 bg-white hover:border-dark/25"
       }`}
     >
       <div className="flex items-center gap-2">

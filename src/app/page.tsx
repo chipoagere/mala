@@ -14,7 +14,7 @@ const STEPS = [
   {
     step: "2",
     title: "Post what you ate",
-    body: "A photo, what you ordered, and a quick Mala rating face. It lands on the restaurant's page and your profile.",
+    body: "A photo, what you ordered, and a rating out of 5. It lands on the restaurant's page and your profile.",
   },
   {
     step: "3",
