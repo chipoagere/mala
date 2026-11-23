@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { buildRestaurantHref } from "@/lib/restaurant-link";
 import { placeLabelText } from "@/lib/place-labels";
+import { haversineKm } from "@/lib/geo";
 
 // MapLibre normally locates its tile-parsing web worker relative to its own
 // bundle's import.meta.url — a path Next's bundler doesn't serve a real file
@@ -142,7 +143,7 @@ export function RestaurantMap({
   you?: [number, number] | null;
   markers: MarkerData[];
   activeId?: string | null;
-  onMove?: (center: { lat: number; lng: number }) => void;
+  onMove?: (info: { lat: number; lng: number; zoom: number; viewportRadiusM: number }) => void;
   linkBase?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -235,7 +236,13 @@ export function RestaurantMap({
     map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     map.on("moveend", () => {
       const c = map.getCenter();
-      onMoveRef.current?.({ lat: c.lat, lng: c.lng });
+      const bounds = map.getBounds();
+      const ne = bounds.getNorthEast();
+      // Approximates the visible area as a circle out to the viewport's
+      // corner — not exact (the viewport's a rectangle) but simple, and
+      // errs toward fetching slightly more than less.
+      const viewportRadiusM = haversineKm({ lat: c.lat, lng: c.lng }, { lat: ne.lat, lng: ne.lng }) * 1000;
+      onMoveRef.current?.({ lat: c.lat, lng: c.lng, zoom: map.getZoom(), viewportRadiusM });
     });
     map.on("move", renderMarkers);
     map.on("zoom", renderMarkers);

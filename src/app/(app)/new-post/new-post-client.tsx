@@ -26,6 +26,7 @@ export function NewPostClient() {
   const [query, setQuery] = useState("");
   const [locationLabel, setLocationLabel] = useState<string | null>(null);
   const [center, setCenter] = useState(DEFAULT_CENTER);
+  const [busy, setBusy] = useState(false);
 
   // A wide radius so every restaurant around wherever we're centered is
   // searchable here, not just the handful within easy walking distance.
@@ -34,7 +35,10 @@ export function NewPostClient() {
     setLoading(true);
     fetch(`/api/places/search?lat=${c.lat}&lng=${c.lng}&radiusM=20000`)
       .then((res) => res.json())
-      .then((data: { places: Place[] }) => setPlaces(data.places || []))
+      .then((data: { places: Place[]; busy?: boolean }) => {
+        setPlaces(data.places || []);
+        setBusy(!!data.busy);
+      })
       .catch(() => setPlaces([]))
       .finally(() => setLoading(false));
   }, []);
@@ -70,6 +74,9 @@ export function NewPostClient() {
           }}
         />
         {locationLabel && <p className="text-xs text-muted truncate">Near {locationLabel}</p>}
+        {busy && (
+          <p className="text-xs text-muted">Restaurant data is busy right now — showing what we have saved nearby.</p>
+        )}
         <input
           className="field w-full"
           placeholder="Search restaurants by name"

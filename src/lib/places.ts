@@ -12,6 +12,34 @@ import "server-only";
 const OVERPASS_URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 const USER_AGENT = "MalaWebApp/1.0 (contact: see app listing)";
 
+// Thrown only when every mirror genuinely failed (network error, timeout, or
+// a non-OK response) — never for a query that legitimately found nothing.
+// Callers (lib/queries.ts) use this to fall back to cached data and tell the
+// UI Overpass is busy, instead of silently reporting "no restaurants here".
+export class OverpassUnavailableError extends Error {
+  constructor() {
+    super("Overpass is temporarily unavailable.");
+    this.name = "OverpassUnavailableError";
+  }
+}
+
+// The public Overpass instance rate-limits/soft-blocks concurrent traffic
+// from a single source (our server's IP) under load, so every query this
+// server instance makes — regardless of which user/request triggered it —
+// is serialized onto one in-flight request at a time rather than firing
+// several in parallel. This is a per-instance queue, not a global one (no
+// Redis/shared lock here), but it's the single biggest thing we control for
+// "respect Overpass's usage limits" without adding infrastructure.
+let overpassQueueTail: Promise<unknown> = Promise.resolve();
+function enqueueOverpass<T>(fn: () => Promise<T>): Promise<T> {
+  const result = overpassQueueTail.then(fn, fn);
+  // Swallow rejections here so one failed query doesn't poison the queue for
+  // the next caller — each caller still gets its own real result/rejection
+  // via `result`.
+  overpassQueueTail = result.catch(() => {});
+  return result;
+}
+
 export type PlaceSummary = {
   placeId: string;
   name: string;
@@ -76,26 +104,28 @@ function normalize(el: OverpassElement): PlaceSummary | null {
 }
 
 async function overpassQuery(query: string): Promise<OverpassElement[]> {
-  // Each mirror gets its own bounded timeout so one bad/overloaded instance
-  // doesn't eat the whole request budget before the next mirror gets a
-  // turn — callers (queries.ts) cache successful results in Postgres so
-  // most real traffic never waits on Overpass at all regardless.
-  for (const url of OVERPASS_URLS) {
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain", "User-Agent": USER_AGENT },
-        body: query,
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) continue;
-      const data: { elements?: OverpassElement[] } = await res.json();
-      return data.elements ?? [];
-    } catch {
-      // Try the next mirror.
+  return enqueueOverpass(async () => {
+    // Each mirror gets its own bounded timeout so one bad/overloaded instance
+    // doesn't eat the whole request budget before the next mirror gets a
+    // turn — callers (queries.ts) cache successful results in Postgres so
+    // most real traffic never waits on Overpass at all regardless.
+    for (const url of OVERPASS_URLS) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain", "User-Agent": USER_AGENT },
+          body: query,
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!res.ok) continue;
+        const data: { elements?: OverpassElement[] } = await res.json();
+        return data.elements ?? [];
+      } catch {
+        // Try the next mirror.
+      }
     }
-  }
-  return [];
+    throw new OverpassUnavailableError();
+  });
 }
 
 export async function searchRestaurantsNearby({

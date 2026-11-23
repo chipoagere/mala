@@ -18,17 +18,33 @@ import {
   placeSuggestions,
 } from "@/db/schema";
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { getPlaceDetails, searchRestaurantsNearby, type PlaceSummary } from "@/lib/places";
+import { getPlaceDetails, searchRestaurantsNearby, OverpassUnavailableError, type PlaceSummary } from "@/lib/places";
 import { haversineKm } from "@/lib/geo";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-const SEARCH_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const GRID_DEGREES = 0.02; // ~2.2km — roughly one search radius per cell
+// Cached aggressively — Overpass's public instance is shared infrastructure
+// that rate-limits under load, and a place's restaurant list barely changes
+// hour to hour, so a stale-for-a-day cache is a better trade than hammering
+// it as usage grows.
+const SEARCH_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const MIN_GRID_DEGREES = 0.02; // ~2.2km — finest cell, used for close-in (high zoom) searches
+
+// Both the grid cell size and the radius get snapped to coarser steps as the
+// search radius grows, so e.g. two map viewports a few hundred meters apart
+// at the same zoom — or two "nearby restaurants" lookups a city block apart
+// — land on the same cache entry instead of each minting its own.
+function quantizeRadius(radiusM: number) {
+  if (radiusM <= 2000) return Math.ceil(radiusM / 500) * 500;
+  if (radiusM <= 10000) return Math.ceil(radiusM / 1000) * 1000;
+  return Math.ceil(radiusM / 5000) * 5000;
+}
 
 function gridKeyFor(lat: number, lng: number, radiusM: number) {
-  const cellLat = Math.round(lat / GRID_DEGREES) * GRID_DEGREES;
-  const cellLng = Math.round(lng / GRID_DEGREES) * GRID_DEGREES;
-  return `${cellLat.toFixed(2)},${cellLng.toFixed(2)}@${radiusM}`;
+  const quantizedRadius = quantizeRadius(radiusM);
+  const cellDegrees = Math.max(MIN_GRID_DEGREES, (quantizedRadius / 111_000) * 0.5);
+  const cellLat = Math.round(lat / cellDegrees) * cellDegrees;
+  const cellLng = Math.round(lng / cellDegrees) * cellDegrees;
+  return `${cellLat.toFixed(3)},${cellLng.toFixed(3)}@${quantizedRadius}`;
 }
 
 export async function searchRestaurantsNearbyCached({
@@ -39,27 +55,40 @@ export async function searchRestaurantsNearbyCached({
   lat: number;
   lng: number;
   radiusM: number;
-}): Promise<PlaceSummary[]> {
+}): Promise<{ places: PlaceSummary[]; busy: boolean }> {
   const db = getDb();
   const gridKey = gridKeyFor(lat, lng, radiusM);
 
   const cached = await db.query.placeSearchCache.findFirst({ where: eq(placeSearchCache.gridKey, gridKey) });
   if (cached && Date.now() - new Date(cached.fetchedAt).getTime() < SEARCH_CACHE_TTL_MS) {
-    return cached.places as PlaceSummary[];
+    return { places: cached.places as PlaceSummary[], busy: false };
   }
 
-  const places = await searchRestaurantsNearby({ lat, lng, radiusM });
+  let places: PlaceSummary[];
+  try {
+    places = await searchRestaurantsNearby({ lat, lng, radiusM: quantizeRadius(radiusM) });
+  } catch (err) {
+    if (err instanceof OverpassUnavailableError && cached) {
+      // Busy right now, but we have something (possibly stale) to show.
+      return { places: cached.places as PlaceSummary[], busy: false };
+    }
+    if (err instanceof OverpassUnavailableError) {
+      return { places: [], busy: true };
+    }
+    throw err;
+  }
+
   if (places.length > 0) {
     await db
       .insert(placeSearchCache)
       .values({ gridKey, places, fetchedAt: new Date() })
       .onConflictDoUpdate({ target: placeSearchCache.gridKey, set: { places, fetchedAt: new Date() } });
   } else if (cached) {
-    // Overpass came back empty/failed this time — better to serve the stale
-    // cache than nothing.
-    return cached.places as PlaceSummary[];
+    // Overpass came back genuinely empty this time — still better to serve
+    // the stale cache than flip-flop a place in and out of view.
+    return { places: cached.places as PlaceSummary[], busy: false };
   }
-  return places;
+  return { places, busy: false };
 }
 
 // Restaurants we already know about (posted to, or previously viewed) within
@@ -142,8 +171,8 @@ export async function searchRestaurantsNearbyMerged(params: {
   lat: number;
   lng: number;
   radiusM: number;
-}): Promise<PlaceWithPostInfo[]> {
-  const [live, known] = await Promise.all([
+}): Promise<{ places: PlaceWithPostInfo[]; busy: boolean }> {
+  const [{ places: live, busy }, known] = await Promise.all([
     searchRestaurantsNearbyCached(params),
     getKnownRestaurantsNear(params.lat, params.lng, params.radiusM),
   ]);
@@ -152,7 +181,8 @@ export async function searchRestaurantsNearbyMerged(params: {
   for (const place of known) {
     if (!byPlaceId.has(place.placeId)) byPlaceId.set(place.placeId, place);
   }
-  return attachPostInfo([...byPlaceId.values()]);
+  const places = await attachPostInfo([...byPlaceId.values()]);
+  return { places, busy };
 }
 
 const MERGE_RADIUS_KM = 0.15; // ~150m

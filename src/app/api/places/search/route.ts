@@ -12,12 +12,12 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const places = await searchRestaurantsNearbyMerged({ lat, lng, radiusM });
+    const { places, busy } = await searchRestaurantsNearbyMerged({ lat, lng, radiusM });
     const withDistance = places
       .map((p) => ({ ...p, distanceKm: haversineKm({ lat, lng }, { lat: p.lat, lng: p.lng }) }))
       .sort((a, b) => a.distanceKm - b.distanceKm);
-    return NextResponse.json({ places: withDistance });
+    return NextResponse.json({ places: withDistance, busy });
   } catch {
-    return NextResponse.json({ places: [] });
+    return NextResponse.json({ places: [], busy: true });
   }
 }

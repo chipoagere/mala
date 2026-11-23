@@ -78,7 +78,10 @@ export const restaurants = pgTable("restaurants", {
   lng: doublePrecision("lng").notNull(),
   primaryType: text("primary_type"),
   photoUrl: text("photo_url"),
-  city: text("city").notNull().default("Harare"),
+  // Nothing currently populates this (no code reads it either) — it used to
+  // default to "Harare" for every restaurant worldwide, which was simply
+  // wrong. Left nullable rather than guessing a value from lat/lng.
+  city: text("city"),
   raw: jsonb("raw"),
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }).notNull().defaultNow(),
 
