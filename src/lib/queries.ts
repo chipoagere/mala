@@ -1,6 +1,7 @@
 import "server-only";
 import { getDb } from "@/db";
 import { withUserContext } from "@/db/rls";
+import { getStreak } from "@/lib/streaks";
 import {
   restaurants,
   posts,
@@ -690,6 +691,35 @@ export async function getBlockedUsers(userId: string) {
 // Reports/suggestions are only readable by their submitter or an admin (see
 // their RLS policies) — withUserContext(adminId, ...) is what makes the
 // "or admin" half of that policy evaluate true here.
+export async function getAnalyticsSummary() {
+  const db = getDb();
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+  const [[userCount], [postCount], activeAuthors] = await Promise.all([
+    db.select({ count: sql<number>`count(*)` }).from(users),
+    db.select({ count: sql<number>`count(*)` }).from(posts),
+    db
+      .selectDistinct({ userId: posts.userId })
+      .from(posts)
+      .where(gte(posts.createdAt, sevenDaysAgo)),
+  ]);
+
+  const allUserIds = await db.select({ id: users.id }).from(users);
+  let streaksKept = 0;
+  for (const u of allUserIds) {
+    const streak = await getStreak(u.id);
+    if (streak.currentWeeks > 0) streaksKept++;
+  }
+
+  return {
+    totalSignups: Number(userCount?.count ?? 0),
+    totalPosts: Number(postCount?.count ?? 0),
+    postsPerUser: Number(userCount?.count) > 0 ? Number(postCount.count) / Number(userCount.count) : 0,
+    weeklyActiveUsers: activeAuthors.length,
+    streaksKept,
+  };
+}
+
 export async function getPendingReports(adminId: string) {
   return withUserContext(adminId, (tx) =>
     tx.query.reports.findMany({

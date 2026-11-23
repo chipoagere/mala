@@ -8,6 +8,7 @@ import { signIn as authSignIn } from "@/lib/auth";
 import { AuthError } from "next-auth";
 import { headers } from "next/headers";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { trackEvent } from "@/lib/analytics";
 
 function slugify(name: string) {
   return (
@@ -62,7 +63,8 @@ export async function signUp(formData: FormData) {
   const passwordHash = await bcrypt.hash(password, 10);
   const username = await uniqueUsername(db, slugify(name));
 
-  await db.insert(users).values({ name, email, passwordHash, username, ageConfirmed: true });
+  const [created] = await db.insert(users).values({ name, email, passwordHash, username, ageConfirmed: true }).returning();
+  trackEvent("signup", created.id);
 
   await authSignIn("credentials", { email, password, redirectTo: callbackUrl });
 }

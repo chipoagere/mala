@@ -161,6 +161,20 @@ export const follows = pgTable(
   ],
 ).enableRLS();
 
+export const eventTypeEnum = ["signup", "post_created"] as const;
+export type EventType = (typeof eventTypeEnum)[number];
+
+// Minimal, privacy-friendly product analytics — no third-party trackers, no
+// per-user behavioral profile beyond "this user did X at time Y". Powers
+// the admin analytics view (signups, posts/user, weekly active users,
+// streaks kept). Not user-readable data, no RLS.
+export const events = pgTable("events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  type: text("type", { enum: eventTypeEnum }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Fixed-window request counters for rate limiting (posts, comments, follows,
 // sign-ups, ...) — see lib/rate-limit.ts. Not user data, no RLS.
 export const rateLimits = pgTable("rate_limits", {

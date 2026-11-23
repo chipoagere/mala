@@ -1,22 +1,13 @@
 "use server";
 
-import { getDb } from "@/db";
 import { withUserContext } from "@/db/rls";
-import { reports, posts, comments, users, placeSuggestions } from "@/db/schema";
+import { reports, posts, comments, placeSuggestions } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { auth } from "@/lib/auth";
+import { requireAdminSession } from "@/lib/admin";
 import { revalidatePath } from "next/cache";
 
-async function requireAdmin() {
-  const session = await auth();
-  if (!session?.user?.id) return null;
-  const db = getDb();
-  const user = await db.query.users.findFirst({ where: eq(users.id, session.user.id) });
-  return user?.isAdmin ? session.user.id : null;
-}
-
 export async function resolveReport(reportId: string, action: "dismiss" | "remove") {
-  const adminId = await requireAdmin();
+  const adminId = await requireAdminSession();
   if (!adminId) return { error: "Not authorized." };
 
   await withUserContext(adminId, async (tx) => {
@@ -39,7 +30,7 @@ export async function resolveReport(reportId: string, action: "dismiss" | "remov
 }
 
 export async function resolvePlaceSuggestion(suggestionId: string) {
-  const adminId = await requireAdmin();
+  const adminId = await requireAdminSession();
   if (!adminId) return { error: "Not authorized." };
 
   await withUserContext(adminId, (tx) =>

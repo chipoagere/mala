@@ -10,6 +10,7 @@ import { getOrCreateRestaurant } from "@/lib/queries";
 import { notify } from "@/lib/actions/notification-actions";
 import { processUploadedImage, MAX_UPLOAD_BYTES } from "@/lib/image";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { trackEvent } from "@/lib/analytics";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -94,6 +95,7 @@ export async function createPost(placeId: string, formData: FormData) {
     if (u.id === userId) continue;
     await notify({ userId: u.id, type: "tag", actorId: userId, postId: post.id });
   }
+  trackEvent("post_created", userId);
 
   revalidatePath(`/restaurant/${placeId}`);
   revalidatePath(`/u/${session.user.username}`);
