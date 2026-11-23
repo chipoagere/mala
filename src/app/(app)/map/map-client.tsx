@@ -57,7 +57,14 @@ export function MapClient() {
       <RestaurantMap
         center={[center.lat, center.lng]}
         you={you ? [you.lat, you.lng] : null}
-        markers={places.map((p) => ({ id: p.placeId, name: p.name, cuisine: p.primaryType, lat: p.lat, lng: p.lng }))}
+        markers={places.map((p) => ({
+          id: p.placeId,
+          name: p.name,
+          cuisine: p.primaryType,
+          address: p.address,
+          lat: p.lat,
+          lng: p.lng,
+        }))}
         onMove={(c) => {
           setCenter(c);
           loadPlaces(c);

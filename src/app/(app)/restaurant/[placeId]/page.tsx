@@ -3,10 +3,17 @@ import { getOrCreateRestaurant, getPostsForRestaurant } from "@/lib/queries";
 import { LinkButton } from "@/components/ui/button";
 import { PostCard } from "@/components/post-card";
 import { auth } from "@/lib/auth";
+import { restaurantFallbackFromSearchParams } from "@/lib/places";
 
-export default async function RestaurantPage({ params }: { params: Promise<{ placeId: string }> }) {
+export default async function RestaurantPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ placeId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { placeId } = await params;
-  const restaurant = await getOrCreateRestaurant(placeId);
+  const restaurant = await getOrCreateRestaurant(placeId, restaurantFallbackFromSearchParams(await searchParams));
   if (!restaurant) notFound();
 
   const [session, postsForRestaurant] = await Promise.all([auth(), getPostsForRestaurant(restaurant.id)]);

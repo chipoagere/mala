@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { searchRestaurantsNearbyCached } from "@/lib/queries";
+import { searchRestaurantsNearbyMerged } from "@/lib/queries";
 
 export async function GET(req: NextRequest) {
   const lat = Number(req.nextUrl.searchParams.get("lat"));
@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const places = await searchRestaurantsNearbyCached({ lat, lng, radiusM });
+    const places = await searchRestaurantsNearbyMerged({ lat, lng, radiusM });
     return NextResponse.json({ places });
   } catch {
     return NextResponse.json({ places: [] });

@@ -1,10 +1,17 @@
 import { notFound } from "next/navigation";
 import { getOrCreateRestaurant } from "@/lib/queries";
+import { restaurantFallbackFromSearchParams } from "@/lib/places";
 import { PostForm } from "./post-form";
 
-export default async function PostPage({ params }: { params: Promise<{ placeId: string }> }) {
+export default async function PostPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ placeId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { placeId } = await params;
-  const restaurant = await getOrCreateRestaurant(placeId);
+  const restaurant = await getOrCreateRestaurant(placeId, restaurantFallbackFromSearchParams(await searchParams));
   if (!restaurant) notFound();
 
   return (

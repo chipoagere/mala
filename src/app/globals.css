@@ -35,6 +35,13 @@ body {
   border-radius: 20px;
 }
 
+/* The "mala" wordmark. Playwrite AU (SA) only ships weights up to 400, so
+   font-weight: 700 here is a faux-bold the browser synthesizes. */
+.wordmark {
+  font-family: var(--font-playwrite-au), cursive;
+  font-weight: 700;
+}
+
 .field {
   border-radius: 8px;
   border: 1px solid rgba(38, 38, 38, 0.15);

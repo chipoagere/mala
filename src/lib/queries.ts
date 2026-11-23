@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb } from "@/db";
 import { restaurants, posts, follows, users, placeSearchCache } from "@/db/schema";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { getPlaceDetails, searchRestaurantsNearby, type PlaceSummary } from "@/lib/places";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -45,7 +45,59 @@ export async function searchRestaurantsNearbyCached({
   return places;
 }
 
-export async function getOrCreateRestaurant(placeId: string) {
+// Restaurants we already know about (posted to, or previously viewed) within
+// a bounding box around a point. Merged into the live Overpass results so a
+// restaurant someone already posted to never silently drops off the map —
+// e.g. because Overpass is rate-limited, the search cache cell is stale, or
+// the live query's result cap excluded it this time.
+async function getKnownRestaurantsNear(lat: number, lng: number, radiusM: number): Promise<PlaceSummary[]> {
+  const db = getDb();
+  const degreeSpan = radiusM / 111_000; // ~111km per degree of latitude
+  const rows = await db.query.restaurants.findMany({
+    where: and(
+      gte(restaurants.lat, lat - degreeSpan),
+      lte(restaurants.lat, lat + degreeSpan),
+      gte(restaurants.lng, lng - degreeSpan),
+      lte(restaurants.lng, lng + degreeSpan),
+    ),
+  });
+  return rows.map((r) => ({
+    placeId: r.placeId,
+    name: r.name,
+    address: r.address,
+    lat: r.lat,
+    lng: r.lng,
+    primaryType: r.primaryType,
+    photoUrl: r.photoUrl,
+  }));
+}
+
+export async function searchRestaurantsNearbyMerged(params: {
+  lat: number;
+  lng: number;
+  radiusM: number;
+}): Promise<PlaceSummary[]> {
+  const [live, known] = await Promise.all([
+    searchRestaurantsNearbyCached(params),
+    getKnownRestaurantsNear(params.lat, params.lng, params.radiusM),
+  ]);
+
+  const byPlaceId = new Map(live.map((p) => [p.placeId, p]));
+  for (const place of known) {
+    if (!byPlaceId.has(place.placeId)) byPlaceId.set(place.placeId, place);
+  }
+  return [...byPlaceId.values()];
+}
+
+export async function getOrCreateRestaurant(
+  placeId: string,
+  // Basic details the caller already has (e.g. from the search result whose
+  // marker/row was clicked), used to create the row when Overpass is slow or
+  // unreachable for this single place — otherwise a never-before-posted
+  // restaurant 404s on a flaky lookup even though we had everything we
+  // needed to show it.
+  fallback?: Pick<PlaceSummary, "name" | "address" | "lat" | "lng"> & Partial<Pick<PlaceSummary, "primaryType" | "photoUrl">>,
+) {
   const db = getDb();
   const existing = await db.query.restaurants.findFirst({ where: eq(restaurants.placeId, placeId) });
 
@@ -56,10 +108,27 @@ export async function getOrCreateRestaurant(placeId: string) {
   try {
     details = await getPlaceDetails(placeId);
   } catch {
-    // Places API unreachable/misconfigured — fall back to whatever we already have cached.
-    return existing ?? null;
+    details = null;
   }
-  if (!details) return existing ?? null;
+  if (!details) {
+    if (existing) return existing;
+    if (fallback) {
+      const [created] = await db
+        .insert(restaurants)
+        .values({
+          placeId,
+          name: fallback.name,
+          address: fallback.address,
+          lat: fallback.lat,
+          lng: fallback.lng,
+          primaryType: fallback.primaryType ?? null,
+          photoUrl: fallback.photoUrl ?? null,
+        })
+        .returning();
+      return created;
+    }
+    return null;
+  }
 
   if (existing) {
     const [updated] = await db

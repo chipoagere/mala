@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DEFAULT_CENTER } from "@/lib/geo";
+import { buildRestaurantHref } from "@/lib/restaurant-link";
 
 type Place = {
   placeId: string;
   name: string;
   address: string;
   primaryType: string | null;
+  lat: number;
+  lng: number;
 };
 
 export function NewPostClient() {
@@ -20,7 +23,9 @@ export function NewPostClient() {
   useEffect(() => {
     const center = { ...DEFAULT_CENTER };
     const load = (c: { lat: number; lng: number }) => {
-      fetch(`/api/places/search?lat=${c.lat}&lng=${c.lng}&radiusM=4000`)
+      // A wide radius so every restaurant in the city is searchable here, not
+      // just the handful within easy walking distance.
+      fetch(`/api/places/search?lat=${c.lat}&lng=${c.lng}&radiusM=20000`)
         .then((res) => res.json())
         .then((data: { places: Place[] }) => setPlaces(data.places || []))
         .catch(() => setPlaces([]))
@@ -49,7 +54,7 @@ export function NewPostClient() {
       <div className="px-4 py-3 border-b border-dark/10">
         <input
           className="field w-full"
-          placeholder="Search restaurants near you"
+          placeholder="Search all restaurants"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -65,7 +70,22 @@ export function NewPostClient() {
             <button
               key={p.placeId}
               type="button"
-              onClick={() => router.push(`/restaurant/${p.placeId}/post`)}
+              onClick={() =>
+                router.push(
+                  buildRestaurantHref(
+                    "/restaurant",
+                    {
+                      placeId: p.placeId,
+                      name: p.name,
+                      address: p.address,
+                      lat: p.lat,
+                      lng: p.lng,
+                      primaryType: p.primaryType,
+                    },
+                    "/post",
+                  ),
+                )
+              }
               className="flex flex-col items-start px-4 py-3 text-left hover:bg-cream"
             >
               <span className="font-semibold text-sm">{p.name}</span>

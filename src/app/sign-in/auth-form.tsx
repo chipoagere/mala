@@ -23,7 +23,7 @@ export function AuthForm({ mode, callbackUrl }: { mode: "sign-in" | "sign-up"; c
   return (
     <Card className="w-full max-w-sm">
       <div className="flex flex-col items-center gap-1 mb-5">
-        <span className="text-2xl font-semibold tracking-tight">mala</span>
+        <span className="wordmark text-3xl">mala</span>
         <h1 className="text-sm text-muted">{mode === "sign-in" ? "Welcome back" : "Join Mala"}</h1>
       </div>
 

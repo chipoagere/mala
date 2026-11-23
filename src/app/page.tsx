@@ -31,6 +31,7 @@ export default async function SplashPage() {
     <main className="flex-1 flex flex-col">
       {/* Hero */}
       <section className="px-6 pt-12 pb-10 flex flex-col items-center text-center gap-4 max-w-md mx-auto w-full">
+        <span className="wordmark text-4xl">mala</span>
         <h1 className="text-3xl sm:text-4xl font-semibold leading-tight text-dark tracking-tight">
           Eat out, together.
         </h1>

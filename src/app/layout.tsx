@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Playwrite_AU_SA } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "next-auth/react";
 
@@ -10,6 +10,14 @@ const inter = Inter({
   adjustFontFallback: false,
 });
 
+// Playwrite AU (SA) only ships weights up to 400 — there's no native bold cut
+// — so the "mala" wordmark's bold look comes from font-weight: 700 in
+// globals.css faux-bolding this weight.
+const playwriteAuSa = Playwrite_AU_SA({
+  variable: "--font-playwrite-au",
+  weight: "400",
+});
+
 export const metadata: Metadata = {
   title: "Mala — eat out, together.",
   description: "Find restaurants, post what you ate, and see where your friends have been.",
@@ -17,7 +25,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`}>
+    <html lang="en" className={`${inter.variable} ${playwriteAuSa.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-cream text-dark">
         <SessionProvider>{children}</SessionProvider>
       </body>

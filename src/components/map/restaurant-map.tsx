@@ -5,6 +5,7 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import { useEffect } from "react";
 import Link from "next/link";
+import { buildRestaurantHref } from "@/lib/restaurant-link";
 
 const pin = (active: boolean) =>
   L.divIcon({
@@ -67,7 +68,14 @@ export function RestaurantMap({
 }: {
   center: [number, number];
   you?: [number, number] | null;
-  markers: { id: string; name: string; cuisine?: string | null; lat: number; lng: number }[];
+  markers: {
+    id: string;
+    name: string;
+    cuisine?: string | null;
+    address?: string;
+    lat: number;
+    lng: number;
+  }[];
   activeId?: string | null;
   onMove?: (center: { lat: number; lng: number }) => void;
   linkBase?: string;
@@ -81,7 +89,17 @@ export function RestaurantMap({
       {markers.map((m) => (
         <Marker key={m.id} position={[m.lat, m.lng]} icon={pin(m.id === activeId)}>
           <Popup>
-            <Link href={`${linkBase}/${m.id}`} className="font-semibold text-sm">
+            <Link
+              href={buildRestaurantHref(linkBase, {
+                placeId: m.id,
+                name: m.name,
+                address: m.address ?? "",
+                lat: m.lat,
+                lng: m.lng,
+                primaryType: m.cuisine,
+              })}
+              className="font-semibold text-sm"
+            >
               {m.name}
             </Link>
             {m.cuisine && <p className="text-xs text-muted">{m.cuisine}</p>}

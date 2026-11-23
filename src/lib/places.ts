@@ -15,6 +15,22 @@ export type PlaceSummary = {
   photoUrl: string | null;
 };
 
+// Reads the basic place details a link already carried in its query string
+// (set by buildRestaurantHref below) so getOrCreateRestaurant can create the
+// row even if the live Overpass lookup for this one place is slow or down.
+export function restaurantFallbackFromSearchParams(searchParams: Record<string, string | string[] | undefined>) {
+  const get = (key: string) => {
+    const value = searchParams[key];
+    return typeof value === "string" ? value : undefined;
+  };
+  const name = get("name");
+  const address = get("address");
+  const lat = Number(get("lat"));
+  const lng = Number(get("lng"));
+  if (!name || !address || Number.isNaN(lat) || Number.isNaN(lng)) return undefined;
+  return { name, address, lat, lng, primaryType: get("type") ?? null };
+}
+
 type OverpassElement = {
   type: "node" | "way" | "relation";
   id: number;
@@ -79,12 +95,12 @@ export async function searchRestaurantsNearby({
   lng: number;
   radiusM?: number;
 }): Promise<PlaceSummary[]> {
-  const query = `[out:json][timeout:10];
+  const query = `[out:json][timeout:20];
 (
   node["amenity"~"^(restaurant|fast_food|cafe)$"](around:${radiusM},${lat},${lng});
   way["amenity"~"^(restaurant|fast_food|cafe)$"](around:${radiusM},${lat},${lng});
 );
-out center tags 40;`;
+out center tags 300;`;
 
   const elements = await overpassQuery(query);
   return elements
