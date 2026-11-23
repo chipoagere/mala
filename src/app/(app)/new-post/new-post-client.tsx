@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { DEFAULT_CENTER } from "@/lib/geo";
 import { buildRestaurantHref } from "@/lib/restaurant-link";
 import { LocationSearch } from "@/components/map/location-search";
+import { formatDistance, formatPlaceMeta, placeLabelText } from "@/lib/place-labels";
+import { SuggestPlaceForm } from "@/components/suggest-place-form";
 
 type Place = {
   placeId: string;
@@ -13,6 +15,7 @@ type Place = {
   primaryType: string | null;
   lat: number;
   lng: number;
+  distanceKm?: number;
 };
 
 export function NewPostClient() {
@@ -21,10 +24,12 @@ export function NewPostClient() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [locationLabel, setLocationLabel] = useState<string | null>(null);
+  const [center, setCenter] = useState(DEFAULT_CENTER);
 
   // A wide radius so every restaurant around wherever we're centered is
   // searchable here, not just the handful within easy walking distance.
   const loadPlaces = useCallback((c: { lat: number; lng: number }) => {
+    setCenter(c);
     setLoading(true);
     fetch(`/api/places/search?lat=${c.lat}&lng=${c.lng}&radiusM=20000`)
       .then((res) => res.json())
@@ -57,7 +62,7 @@ export function NewPostClient() {
     <div className="flex-1 flex flex-col">
       <div className="px-4 py-3 border-b border-dark/10 flex flex-col gap-2">
         <LocationSearch
-          placeholder="Post somewhere else — search any city or address"
+          placeholder="Search a different city or area"
           onSelect={(r) => {
             setLocationLabel(r.label);
             loadPlaces({ lat: r.lat, lng: r.lng });
@@ -98,16 +103,23 @@ export function NewPostClient() {
                   ),
                 )
               }
-              className="flex flex-col items-start px-4 py-3 text-left hover:bg-cream"
+              className="flex flex-col items-start px-4 py-3 text-left hover:bg-cream min-w-0 w-full"
             >
-              <span className="font-semibold text-sm">{p.name}</span>
-              <span className="text-xs text-muted">
-                {p.address}
-                {p.primaryType ? ` · ${p.primaryType.replaceAll("_", " ")}` : ""}
+              <span className="font-semibold text-sm truncate w-full">{p.name}</span>
+              <span className="text-xs text-muted truncate w-full">
+                {formatPlaceMeta([
+                  p.distanceKm != null ? formatDistance(p.distanceKm) : null,
+                  p.address,
+                  placeLabelText(p.primaryType),
+                ])}
               </span>
             </button>
           ))
         )}
+      </div>
+
+      <div className="px-4 py-3 border-t border-dark/10">
+        <SuggestPlaceForm mode="new" center={center} />
       </div>
     </div>
   );

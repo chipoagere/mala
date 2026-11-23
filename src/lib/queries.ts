@@ -1,8 +1,9 @@
 import "server-only";
 import { getDb } from "@/db";
 import { restaurants, posts, follows, users, placeSearchCache } from "@/db/schema";
-import { and, desc, eq, gte, ilike, inArray, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { getPlaceDetails, searchRestaurantsNearby, type PlaceSummary } from "@/lib/places";
+import { haversineKm } from "@/lib/geo";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const SEARCH_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -89,6 +90,74 @@ export async function searchRestaurantsNearbyMerged(params: {
   return [...byPlaceId.values()];
 }
 
+const MERGE_RADIUS_KM = 0.15; // ~150m
+
+function normalizeName(name: string) {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+// Follows canonicalId pointers to the "winning" row for a restaurant that's
+// been merged as a duplicate, so every caller ends up reading/writing the
+// same place regardless of which near-duplicate OSM entry they arrived
+// through.
+async function resolveCanonicalRestaurant(row: typeof restaurants.$inferSelect) {
+  const db = getDb();
+  let current = row;
+  const seen = new Set([current.id]);
+  while (current.canonicalId && !seen.has(current.canonicalId)) {
+    const next = await db.query.restaurants.findFirst({ where: eq(restaurants.id, current.canonicalId) });
+    if (!next) break;
+    seen.add(next.id);
+    current = next;
+  }
+  return current;
+}
+
+// Looks for an existing, non-duplicate restaurant with the same (normalized)
+// name within ~150m of this one — same physical place entered twice under
+// different OSM ids (or re-synced with slightly different coordinates).
+async function findMergeCandidate(name: string, lat: number, lng: number, excludeId: string) {
+  const db = getDb();
+  const degreeSpan = MERGE_RADIUS_KM / 111;
+  const target = normalizeName(name);
+  if (!target) return null;
+
+  const nearby = await db.query.restaurants.findMany({
+    where: and(
+      isNull(restaurants.canonicalId),
+      ne(restaurants.id, excludeId),
+      gte(restaurants.lat, lat - degreeSpan),
+      lte(restaurants.lat, lat + degreeSpan),
+      gte(restaurants.lng, lng - degreeSpan),
+      lte(restaurants.lng, lng + degreeSpan),
+    ),
+  });
+
+  return (
+    nearby.find(
+      (r) => normalizeName(r.name) === target && haversineKm({ lat, lng }, { lat: r.lat, lng: r.lng }) <= MERGE_RADIUS_KM,
+    ) ?? null
+  );
+}
+
+// Merges a freshly created/synced restaurant row into an existing duplicate
+// if one is found nearby, returning whichever row posts should be filed
+// against from now on.
+async function dedupeRestaurant(row: typeof restaurants.$inferSelect) {
+  if (row.canonicalId) return resolveCanonicalRestaurant(row);
+
+  const candidate = await findMergeCandidate(row.name, row.lat, row.lng, row.id);
+  if (!candidate) return row;
+
+  const db = getDb();
+  const canonical = await resolveCanonicalRestaurant(candidate);
+  await db.update(restaurants).set({ canonicalId: canonical.id }).where(eq(restaurants.id, row.id));
+  return canonical;
+}
+
 export async function getOrCreateRestaurant(
   placeId: string,
   // Basic details the caller already has (e.g. from the search result whose
@@ -102,7 +171,7 @@ export async function getOrCreateRestaurant(
   const existing = await db.query.restaurants.findFirst({ where: eq(restaurants.placeId, placeId) });
 
   const isStale = !existing || Date.now() - new Date(existing.lastSyncedAt).getTime() > ONE_DAY_MS;
-  if (!isStale) return existing;
+  if (!isStale) return dedupeRestaurant(existing);
 
   let details;
   try {
@@ -111,7 +180,7 @@ export async function getOrCreateRestaurant(
     details = null;
   }
   if (!details) {
-    if (existing) return existing;
+    if (existing) return dedupeRestaurant(existing);
     if (fallback) {
       const [created] = await db
         .insert(restaurants)
@@ -125,7 +194,7 @@ export async function getOrCreateRestaurant(
           photoUrl: fallback.photoUrl ?? null,
         })
         .returning();
-      return created;
+      return dedupeRestaurant(created);
     }
     return null;
   }
@@ -145,7 +214,7 @@ export async function getOrCreateRestaurant(
       })
       .where(eq(restaurants.id, existing.id))
       .returning();
-    return updated;
+    return dedupeRestaurant(updated);
   }
 
   const [created] = await db
@@ -160,13 +229,25 @@ export async function getOrCreateRestaurant(
       photoUrl: details.photoUrl,
     })
     .returning();
-  return created;
+  return dedupeRestaurant(created);
+}
+
+// All restaurant ids that collapse into this one once duplicates are
+// merged: itself plus anything whose canonicalId points at it.
+async function getMergedRestaurantIds(restaurantId: string) {
+  const db = getDb();
+  const dupes = await db.query.restaurants.findMany({
+    where: eq(restaurants.canonicalId, restaurantId),
+    columns: { id: true },
+  });
+  return [restaurantId, ...dupes.map((d) => d.id)];
 }
 
 export async function getPostsForRestaurant(restaurantId: string) {
   const db = getDb();
+  const ids = await getMergedRestaurantIds(restaurantId);
   return db.query.posts.findMany({
-    where: eq(posts.restaurantId, restaurantId),
+    where: inArray(posts.restaurantId, ids),
     orderBy: desc(posts.createdAt),
     with: { user: true },
   });

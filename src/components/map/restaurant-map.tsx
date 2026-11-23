@@ -5,6 +5,7 @@ import { AttributionControl, config, Map as MapLibreMap, Marker, NavigationContr
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { buildRestaurantHref } from "@/lib/restaurant-link";
+import { placeLabelText } from "@/lib/place-labels";
 
 // MapLibre normally locates its tile-parsing web worker relative to its own
 // bundle's import.meta.url — a path Next's bundler doesn't serve a real file
@@ -104,7 +105,9 @@ export function RestaurantMap({
       attributionControl: false,
     });
     map.addControl(new AttributionControl({ compact: true, customAttribution: ATTRIBUTION }));
-    map.addControl(new NavigationControl({ showCompass: false }), "top-left");
+    // Bottom-right, not top-left — the search bar sits centered along the top
+    // edge and would otherwise sit on top of the zoom buttons on narrow screens.
+    map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     map.on("moveend", () => {
       const c = map.getCenter();
       onMoveRef.current?.({ lat: c.lat, lng: c.lng });
@@ -149,9 +152,10 @@ export function RestaurantMap({
     if (!map) return;
 
     const added = markers.map((m) => {
+      const cuisineLabel = placeLabelText(m.cuisine);
       const popup = new Popup({ offset: 20, closeButton: true }).setHTML(
         `<a href="#" data-restaurant-link class="font-semibold text-sm">${escapeHtml(m.name)}</a>${
-          m.cuisine ? `<p class="text-xs text-muted">${escapeHtml(m.cuisine)}</p>` : ""
+          cuisineLabel ? `<p class="text-xs text-muted">${escapeHtml(cuisineLabel)}</p>` : ""
         }`,
       );
       popup.on("open", () => {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchRestaurantsNearbyMerged } from "@/lib/queries";
+import { haversineKm } from "@/lib/geo";
 
 export async function GET(req: NextRequest) {
   const lat = Number(req.nextUrl.searchParams.get("lat"));
@@ -12,7 +13,10 @@ export async function GET(req: NextRequest) {
 
   try {
     const places = await searchRestaurantsNearbyMerged({ lat, lng, radiusM });
-    return NextResponse.json({ places });
+    const withDistance = places
+      .map((p) => ({ ...p, distanceKm: haversineKm({ lat, lng }, { lat: p.lat, lng: p.lng }) }))
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+    return NextResponse.json({ places: withDistance });
   } catch {
     return NextResponse.json({ places: [] });
   }

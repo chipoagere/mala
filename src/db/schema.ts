@@ -8,11 +8,18 @@ import {
   jsonb,
   doublePrecision,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
 export const claimStatusEnum = ["unclaimed", "pending", "claimed"] as const;
 export type ClaimStatus = (typeof claimStatusEnum)[number];
+
+export const suggestionTypeEnum = ["new_place", "correction"] as const;
+export type SuggestionType = (typeof suggestionTypeEnum)[number];
+
+export const suggestionStatusEnum = ["pending", "reviewed", "dismissed"] as const;
+export type SuggestionStatus = (typeof suggestionStatusEnum)[number];
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -37,6 +44,12 @@ export const restaurants = pgTable("restaurants", {
   city: text("city").notNull().default("Harare"),
   raw: jsonb("raw"),
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }).notNull().defaultNow(),
+
+  // Points at the "winning" row when this restaurant turned out to be a
+  // duplicate of one already in the DB (same name, ~same spot) — see
+  // lib/queries.ts resolveCanonicalRestaurant. Posts always end up filed
+  // against the canonical row so duplicates never fragment a place's history.
+  canonicalId: uuid("canonical_id").references((): AnyPgColumn => restaurants.id, { onDelete: "set null" }),
 
   // Hooks for later features — cheap to carry now, not acted on yet.
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
@@ -90,13 +103,33 @@ export const placeSearchCache = pgTable("place_search_cache", {
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// User-submitted "this place is missing" / "this is wrong" reports. We never
+// write back to OSM directly (no editor account) — these just queue up for
+// manual review (see the admin reports page).
+export const placeSuggestions = pgTable("place_suggestions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  type: text("type", { enum: suggestionTypeEnum }).notNull(),
+  restaurantId: uuid("restaurant_id").references(() => restaurants.id, { onDelete: "cascade" }),
+  submittedBy: uuid("submitted_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name"),
+  category: text("category"),
+  note: text("note"),
+  lat: doublePrecision("lat"),
+  lng: doublePrecision("lng"),
+  status: text("status", { enum: suggestionStatusEnum }).notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   posts: many(posts),
   restaurantsOwned: many(restaurants),
 }));
 
-export const restaurantsRelations = relations(restaurants, ({ many }) => ({
+export const restaurantsRelations = relations(restaurants, ({ many, one }) => ({
   posts: many(posts),
+  canonical: one(restaurants, { fields: [restaurants.canonicalId], references: [restaurants.id] }),
 }));
 
 export const postsRelations = relations(posts, ({ one }) => ({

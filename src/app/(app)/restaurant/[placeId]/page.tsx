@@ -4,6 +4,8 @@ import { LinkButton } from "@/components/ui/button";
 import { PostCard } from "@/components/post-card";
 import { auth } from "@/lib/auth";
 import { restaurantFallbackFromSearchParams } from "@/lib/places";
+import { placeLabelText } from "@/lib/place-labels";
+import { SuggestPlaceForm } from "@/components/suggest-place-form";
 
 export default async function RestaurantPage({
   params,
@@ -39,15 +41,19 @@ export default async function RestaurantPage({
       <div className="px-4 py-4">
         <h1 className="font-semibold text-xl">{restaurant.name}</h1>
         <p className="text-sm text-muted">{restaurant.address}</p>
-        {restaurant.primaryType && (
+        {placeLabelText(restaurant.primaryType) && (
           <span className="pill inline-block bg-cream text-xs font-semibold px-3 py-1 mt-2">
-            {restaurant.primaryType.replaceAll("_", " ")}
+            {placeLabelText(restaurant.primaryType)}
           </span>
         )}
 
         <LinkButton href={`/restaurant/${placeId}/post`} className="w-full mt-4">
           Post here
         </LinkButton>
+
+        <div className="mt-3">
+          <SuggestPlaceForm mode="correction" restaurantId={restaurant.id} currentName={restaurant.name} />
+        </div>
       </div>
 
       <div className="px-4 pb-6 flex flex-col gap-3">
