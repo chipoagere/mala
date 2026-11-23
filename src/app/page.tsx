@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { LinkButton } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
 
-const STATS = ["Live from OpenStreetMap", "Free to post", "Starting in Harare"];
+const STATS = ["Live from OpenStreetMap", "Free to post", "Works worldwide"];
 
 const STEPS = [
   {
@@ -36,8 +36,8 @@ export default async function SplashPage() {
           Eat out, together.
         </h1>
         <p className="text-muted text-sm max-w-sm">
-          A live map of restaurants, a feed of what your friends have actually ordered, and a streak
-          that keeps you going out. Starting in Harare.
+          A live map of restaurants anywhere in the world, a feed of what your friends have actually
+          ordered, and a streak that keeps you going out.
         </p>
 
         <div className="flex flex-col gap-3 w-full max-w-xs mt-2">

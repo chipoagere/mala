@@ -1,62 +1,67 @@
 "use client";
 
-import "leaflet/dist/leaflet.css";
-import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
-import L from "leaflet";
-import { useEffect } from "react";
-import Link from "next/link";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { AttributionControl, config, Map as MapLibreMap, Marker, NavigationControl, Popup } from "maplibre-gl";
+import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { buildRestaurantHref } from "@/lib/restaurant-link";
 
-const pin = (active: boolean) =>
-  L.divIcon({
-    html: `<div style="background:${active ? "#0095F6" : "#262626"};width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.3)"><span style="transform:rotate(45deg);color:white;font-size:14px">🍽</span></div>`,
-    className: "",
-    iconSize: [30, 30],
-    iconAnchor: [15, 30],
-  });
+// MapLibre normally locates its tile-parsing web worker relative to its own
+// bundle's import.meta.url — a path Next's bundler doesn't serve a real file
+// at, so the worker 404s ("Worker failed to load"). Pointing it at a
+// self-hosted copy (kept in sync with the installed maplibre-gl version;
+// see public/maplibre-gl-worker.mjs) sidesteps that entirely.
+config.WORKER_URL = "/maplibre-gl-worker.mjs";
 
-const youPin = L.divIcon({
-  html: `<div style="background:#0095F6;width:16px;height:16px;border-radius:50%;border:3px solid white;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>`,
-  className: "",
-  iconSize: [16, 16],
-  iconAnchor: [8, 8],
-});
+// OpenFreeMap's "Liberty" style — a free, keyless, planet-wide vector
+// basemap (no account, no rate limits, no CARTO-style key gate) with the
+// colorful buildings/parks/water and crisp label rendering that gets it
+// closest to a Google Maps look among open options.
+const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+const ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &middot; <a href="https://openfreemap.org">OpenFreeMap</a>';
 
-function Recenter({ center }: { center: [number, number] }) {
-  const map = useMap();
-  useEffect(() => {
-    map.setView(center, map.getZoom());
-  }, [center, map]);
-  return null;
+function pinElement(active: boolean) {
+  const el = document.createElement("div");
+  el.style.cssText = [
+    "width:30px",
+    "height:30px",
+    "border-radius:50% 50% 50% 0",
+    "transform:rotate(-45deg)",
+    "display:flex",
+    "align-items:center",
+    "justify-content:center",
+    "box-shadow:0 2px 6px rgba(0,0,0,.3)",
+    `background:${active ? "#0095F6" : "#262626"}`,
+    "cursor:pointer",
+  ].join(";");
+  const span = document.createElement("span");
+  span.textContent = "🍽";
+  span.style.cssText = "transform:rotate(45deg);font-size:14px;";
+  el.appendChild(span);
+  return el;
 }
 
-function MoveWatcher({ onMove }: { onMove: (center: { lat: number; lng: number }) => void }) {
-  const map = useMap();
-  useEffect(() => {
-    const handler = () => {
-      const c = map.getCenter();
-      onMove({ lat: c.lat, lng: c.lng });
-    };
-    map.on("moveend", handler);
-    return () => {
-      map.off("moveend", handler);
-    };
-  }, [map, onMove]);
-  return null;
+function youElement() {
+  const el = document.createElement("div");
+  el.style.cssText =
+    "width:16px;height:16px;border-radius:50%;border:3px solid white;box-shadow:0 1px 4px rgba(0,0,0,.4);background:#0095F6;";
+  return el;
 }
 
-const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_API_KEY;
+function escapeHtml(s: string) {
+  const map: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return s.replace(/[&<>"']/g, (c) => map[c]);
+}
 
-// Wikimedia's basemap — open, keyless (no account needed, unlike CARTO's
-// raster tiles which now gate behind an API key), and a cleaner, lighter
-// style than stock OSM Mapnik tiles.
-const TILE_URL = MAPTILER_KEY
-  ? `https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=${MAPTILER_KEY}`
-  : "https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}{r}.png";
-
-const TILE_ATTRIBUTION = MAPTILER_KEY
-  ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-  : 'Wikimedia maps | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+type MarkerData = {
+  id: string;
+  name: string;
+  cuisine?: string | null;
+  address?: string;
+  lat: number;
+  lng: number;
+};
 
 export function RestaurantMap({
   center,
@@ -68,44 +73,112 @@ export function RestaurantMap({
 }: {
   center: [number, number];
   you?: [number, number] | null;
-  markers: {
-    id: string;
-    name: string;
-    cuisine?: string | null;
-    address?: string;
-    lat: number;
-    lng: number;
-  }[];
+  markers: MarkerData[];
   activeId?: string | null;
   onMove?: (center: { lat: number; lng: number }) => void;
   linkBase?: string;
 }) {
-  return (
-    <MapContainer center={center} zoom={14} className="leaflet-container" scrollWheelZoom>
-      <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} subdomains="abcd" detectRetina maxZoom={20} />
-      <Recenter center={center} />
-      {onMove && <MoveWatcher onMove={onMove} />}
-      {you && <Marker position={you} icon={youPin} />}
-      {markers.map((m) => (
-        <Marker key={m.id} position={[m.lat, m.lng]} icon={pin(m.id === activeId)}>
-          <Popup>
-            <Link
-              href={buildRestaurantHref(linkBase, {
-                placeId: m.id,
-                name: m.name,
-                address: m.address ?? "",
-                lat: m.lat,
-                lng: m.lng,
-                primaryType: m.cuisine,
-              })}
-              className="font-semibold text-sm"
-            >
-              {m.name}
-            </Link>
-            {m.cuisine && <p className="text-xs text-muted">{m.cuisine}</p>}
-          </Popup>
-        </Marker>
-      ))}
-    </MapContainer>
-  );
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const youMarkerRef = useRef<Marker | null>(null);
+  const router = useRouter();
+
+  // Latest callbacks/props in refs so the map-init effect (which must run
+  // only once) always calls the current version without re-creating the map.
+  const onMoveRef = useRef(onMove);
+  const routerRef = useRef(router);
+  const linkBaseRef = useRef(linkBase);
+  useEffect(() => {
+    onMoveRef.current = onMove;
+    routerRef.current = router;
+    linkBaseRef.current = linkBase;
+  });
+
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+    const map = new MapLibreMap({
+      container: containerRef.current,
+      style: STYLE_URL,
+      center: [center[1], center[0]],
+      zoom: 14,
+      attributionControl: false,
+    });
+    map.addControl(new AttributionControl({ compact: true, customAttribution: ATTRIBUTION }));
+    map.addControl(new NavigationControl({ showCompass: false }), "top-left");
+    map.on("moveend", () => {
+      const c = map.getCenter();
+      onMoveRef.current?.({ lat: c.lat, lng: c.lng });
+    });
+    mapRef.current = map;
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    // Skip the jump if we're already there — otherwise this feeds back into
+    // the moveend handler below (which reports the new center up to the
+    // parent, which passes it back down as this same `center` prop) for an
+    // infinite loop, since jumpTo fires moveend even for a no-op move.
+    const current = map.getCenter();
+    if (Math.abs(current.lat - center[0]) < 1e-9 && Math.abs(current.lng - center[1]) < 1e-9) return;
+    map.jumpTo({ center: [center[1], center[0]] });
+  }, [center]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!you) {
+      youMarkerRef.current?.remove();
+      youMarkerRef.current = null;
+      return;
+    }
+    if (!youMarkerRef.current) youMarkerRef.current = new Marker({ element: youElement() });
+    youMarkerRef.current.setLngLat([you[1], you[0]]).addTo(map);
+  }, [you]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const added = markers.map((m) => {
+      const popup = new Popup({ offset: 20, closeButton: true }).setHTML(
+        `<a href="#" data-restaurant-link class="font-semibold text-sm">${escapeHtml(m.name)}</a>${
+          m.cuisine ? `<p class="text-xs text-muted">${escapeHtml(m.cuisine)}</p>` : ""
+        }`,
+      );
+      popup.on("open", () => {
+        const link = popup.getElement()?.querySelector<HTMLAnchorElement>("[data-restaurant-link]");
+        if (!link) return;
+        link.onclick = (e: MouseEvent) => {
+          e.preventDefault();
+          routerRef.current.push(
+            buildRestaurantHref(linkBaseRef.current, {
+              placeId: m.id,
+              name: m.name,
+              address: m.address ?? "",
+              lat: m.lat,
+              lng: m.lng,
+              primaryType: m.cuisine,
+            }),
+          );
+        };
+      });
+
+      return new Marker({ element: pinElement(m.id === activeId) })
+        .setLngLat([m.lng, m.lat])
+        .setPopup(popup)
+        .addTo(map);
+    });
+
+    return () => {
+      added.forEach((marker) => marker.remove());
+    };
+  }, [markers, activeId]);
+
+  return <div ref={containerRef} className="map-container" />;
 }

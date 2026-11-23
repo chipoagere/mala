@@ -24,10 +24,12 @@ export function restaurantFallbackFromSearchParams(searchParams: Record<string, 
     return typeof value === "string" ? value : undefined;
   };
   const name = get("name");
+  // Many OSM places genuinely have no address tag, so `address` is often
+  // legitimately "" — only name and coordinates are required here.
   const address = get("address");
   const lat = Number(get("lat"));
   const lng = Number(get("lng"));
-  if (!name || !address || Number.isNaN(lat) || Number.isNaN(lng)) return undefined;
+  if (!name || address === undefined || Number.isNaN(lat) || Number.isNaN(lng)) return undefined;
   return { name, address, lat, lng, primaryType: get("type") ?? null };
 }
 
