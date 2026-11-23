@@ -46,7 +46,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.username = user.username;
         token.onboarded = user.onboarded;
       }
-      if (trigger === "update" && token.id) {
+      // Self-heals sessions issued before the onboarding flag existed (or
+      // any other reason it reads stale-false): re-check the DB instead of
+      // trusting a `false` we can no longer tell apart from "never set".
+      // Without this, a token stuck at onboarded:false but a DB row that's
+      // actually onboarded causes an infinite middleware/page redirect loop
+      // between /map and /onboarding.
+      const needsOnboardRecheck = (trigger === "update" || !token.onboarded) && token.id;
+      if (needsOnboardRecheck) {
         const db = getDb();
         const fresh = await db.query.users.findFirst({ where: eq(users.id, token.id as string) });
         if (fresh) {
