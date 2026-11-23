@@ -1,11 +1,15 @@
 // Destructive: deletes every row in every table. Run only against a database
 // you intend to fully reset (e.g. clearing seed/test data before a release).
-import { getDb } from "../src/db";
+// Uses DATABASE_URL directly (the table-owning role) so it works regardless
+// of RLS — see scripts/seed.ts for why.
+import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-http";
+import * as schema from "../src/db/schema";
 import { posts, follows, restaurants, users } from "../src/db/schema";
 
-async function main() {
-  const db = getDb();
+const db = drizzle(neon(process.env.DATABASE_URL!), { schema });
 
+async function main() {
   await db.delete(posts);
   await db.delete(follows);
   await db.delete(restaurants);

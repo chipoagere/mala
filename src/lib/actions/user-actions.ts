@@ -1,6 +1,7 @@
 "use server";
 
 import { getDb } from "@/db";
+import { withUserContext } from "@/db/rls";
 import { users } from "@/db/schema";
 import { and, eq, ne } from "drizzle-orm";
 import { put } from "@vercel/blob";
@@ -42,10 +43,12 @@ export async function updateProfile(formData: FormData) {
     image = uploaded.url;
   }
 
-  await db
-    .update(users)
-    .set({ name, bio: bio || null, username, ...(image ? { image } : {}) })
-    .where(eq(users.id, session.user.id));
+  await withUserContext(session.user.id, (tx) =>
+    tx
+      .update(users)
+      .set({ name, bio: bio || null, username, ...(image ? { image } : {}) })
+      .where(eq(users.id, session.user.id!)),
+  );
 
   revalidatePath("/profile");
   revalidatePath(`/u/${session.user.username}`);
@@ -57,8 +60,7 @@ export async function setPrivateAccount(isPrivate: boolean) {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in required." };
 
-  const db = getDb();
-  await db.update(users).set({ isPrivate }).where(eq(users.id, session.user.id));
+  await withUserContext(session.user.id, (tx) => tx.update(users).set({ isPrivate }).where(eq(users.id, session.user.id!)));
 
   // Going private doesn't retroactively hide you from people who already
   // follow you — it only changes how *new* follow requests are handled.
@@ -70,11 +72,10 @@ export async function deleteAccount() {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in required." };
 
-  const db = getDb();
   // Every other table's user-owned rows cascade-delete via their FK
   // (posts, likes, comments, saves, tags, follows, notifications, blocks,
   // reports) once the user row itself is gone.
-  await db.delete(users).where(eq(users.id, session.user.id));
+  await withUserContext(session.user.id, (tx) => tx.delete(users).where(eq(users.id, session.user.id!)));
 
   return { ok: true };
 }
@@ -83,11 +84,9 @@ export async function completeOnboarding() {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in required." };
 
-  const db = getDb();
-  await db
-    .update(users)
-    .set({ onboardingCompletedAt: new Date() })
-    .where(eq(users.id, session.user.id));
+  await withUserContext(session.user.id, (tx) =>
+    tx.update(users).set({ onboardingCompletedAt: new Date() }).where(eq(users.id, session.user.id!)),
+  );
 
   return { ok: true };
 }

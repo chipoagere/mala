@@ -1,6 +1,7 @@
 "use server";
 
 import { getDb } from "@/db";
+import { withUserContext } from "@/db/rls";
 import { reports, posts, comments, users, placeSuggestions } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
@@ -18,19 +19,20 @@ export async function resolveReport(reportId: string, action: "dismiss" | "remov
   const adminId = await requireAdmin();
   if (!adminId) return { error: "Not authorized." };
 
-  const db = getDb();
-  const report = await db.query.reports.findFirst({ where: eq(reports.id, reportId) });
-  if (!report) return { error: "Report not found." };
+  await withUserContext(adminId, async (tx) => {
+    const report = await tx.query.reports.findFirst({ where: eq(reports.id, reportId) });
+    if (!report) return;
 
-  if (action === "remove") {
-    if (report.reportedPostId) await db.delete(posts).where(eq(posts.id, report.reportedPostId));
-    if (report.reportedCommentId) await db.delete(comments).where(eq(comments.id, report.reportedCommentId));
-  }
+    if (action === "remove") {
+      if (report.reportedPostId) await tx.delete(posts).where(eq(posts.id, report.reportedPostId));
+      if (report.reportedCommentId) await tx.delete(comments).where(eq(comments.id, report.reportedCommentId));
+    }
 
-  await db
-    .update(reports)
-    .set({ status: action === "remove" ? "resolved" : "dismissed", resolvedBy: adminId, resolvedAt: new Date() })
-    .where(eq(reports.id, reportId));
+    await tx
+      .update(reports)
+      .set({ status: action === "remove" ? "resolved" : "dismissed", resolvedBy: adminId, resolvedAt: new Date() })
+      .where(eq(reports.id, reportId));
+  });
 
   revalidatePath("/admin/reports");
   return { ok: true };
@@ -40,8 +42,9 @@ export async function resolvePlaceSuggestion(suggestionId: string) {
   const adminId = await requireAdmin();
   if (!adminId) return { error: "Not authorized." };
 
-  const db = getDb();
-  await db.update(placeSuggestions).set({ status: "reviewed" }).where(eq(placeSuggestions.id, suggestionId));
+  await withUserContext(adminId, (tx) =>
+    tx.update(placeSuggestions).set({ status: "reviewed" }).where(eq(placeSuggestions.id, suggestionId)),
+  );
 
   revalidatePath("/admin/reports");
   return { ok: true };

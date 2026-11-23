@@ -9,7 +9,10 @@
     "lint": "eslint",
     "db:push": "dotenv -e .env.local -- drizzle-kit push",
     "db:seed": "dotenv -e .env.local -- tsx scripts/seed.ts",
-    "db:wipe": "dotenv -e .env.local -- tsx scripts/wipe.ts"
+    "db:wipe": "dotenv -e .env.local -- tsx scripts/wipe.ts",
+    "db:wipe-demo": "dotenv -e .env.local -- tsx scripts/wipe-demo.ts",
+    "db:create-app-role": "dotenv -e .env.local -- tsx scripts/create-app-role.ts",
+    "db:test-rls": "dotenv -e .env.local -- tsx scripts/test-rls.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
@@ -21,6 +24,7 @@
     "next-auth": "^5.0.0-beta.32",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "ws": "^8.23.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -29,6 +33,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.2",
     "dotenv-cli": "^11.1.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",

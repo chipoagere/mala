@@ -1,5 +1,6 @@
 import "server-only";
 import { getDb } from "@/db";
+import { withUserContext } from "@/db/rls";
 import {
   restaurants,
   posts,
@@ -580,22 +581,27 @@ export async function getEngagementForPosts(postIds: string[], viewerId?: string
   return result;
 }
 
+// saves rows are only ever readable by their own owner (see the RLS policy
+// on the saves table), so these go through withUserContext rather than the
+// plain client.
 export async function isRestaurantSaved(userId: string, restaurantId: string) {
-  const db = getDb();
-  const row = await db.query.saves.findFirst({
-    where: and(eq(saves.userId, userId), eq(saves.restaurantId, restaurantId)),
+  return withUserContext(userId, async (tx) => {
+    const row = await tx.query.saves.findFirst({
+      where: and(eq(saves.userId, userId), eq(saves.restaurantId, restaurantId)),
+    });
+    return !!row;
   });
-  return !!row;
 }
 
 export async function getSavedRestaurantsForUser(userId: string) {
-  const db = getDb();
-  const rows = await db.query.saves.findMany({
-    where: eq(saves.userId, userId),
-    orderBy: (s, { desc }) => desc(s.createdAt),
-    with: { restaurant: true },
+  return withUserContext(userId, async (tx) => {
+    const rows = await tx.query.saves.findMany({
+      where: eq(saves.userId, userId),
+      orderBy: (s, { desc }) => desc(s.createdAt),
+      with: { restaurant: true },
+    });
+    return rows.map((r) => r.restaurant);
   });
-  return rows.map((r) => r.restaurant);
 }
 
 export async function getTagsForPosts(postIds: string[]) {
@@ -613,11 +619,12 @@ export async function getTagsForPosts(postIds: string[]) {
 
 export async function getSavedRestaurantIdSet(userId: string, restaurantIds: string[]) {
   if (restaurantIds.length === 0) return new Set<string>();
-  const db = getDb();
-  const rows = await db.query.saves.findMany({
-    where: and(eq(saves.userId, userId), inArray(saves.restaurantId, restaurantIds)),
+  return withUserContext(userId, async (tx) => {
+    const rows = await tx.query.saves.findMany({
+      where: and(eq(saves.userId, userId), inArray(saves.restaurantId, restaurantIds)),
+    });
+    return new Set(rows.map((r) => r.restaurantId));
   });
-  return new Set(rows.map((r) => r.restaurantId));
 }
 
 // People the viewer follows who've posted at any of these (merged) restaurant
@@ -654,22 +661,24 @@ export async function getAverageRating(restaurantIds: string[]) {
 }
 
 export async function getNotificationsForUser(userId: string, limit = 50) {
-  const db = getDb();
-  return db.query.notifications.findMany({
-    where: eq(notifications.userId, userId),
-    orderBy: desc(notifications.createdAt),
-    limit,
-    with: { actor: true, post: { with: { restaurant: true } } },
-  });
+  return withUserContext(userId, (tx) =>
+    tx.query.notifications.findMany({
+      where: eq(notifications.userId, userId),
+      orderBy: desc(notifications.createdAt),
+      limit,
+      with: { actor: true, post: { with: { restaurant: true } } },
+    }),
+  );
 }
 
 export async function getUnreadNotificationCount(userId: string) {
-  const db = getDb();
-  const [row] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(notifications)
-    .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
-  return Number(row?.count ?? 0);
+  return withUserContext(userId, async (tx) => {
+    const [row] = await tx
+      .select({ count: sql<number>`count(*)` })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
+    return Number(row?.count ?? 0);
+  });
 }
 
 export async function getBlockedUsers(userId: string) {
@@ -678,27 +687,32 @@ export async function getBlockedUsers(userId: string) {
   return rows.map((r) => r.blocked);
 }
 
-export async function getPendingReports() {
-  const db = getDb();
-  return db.query.reports.findMany({
-    where: eq(reports.status, "pending"),
-    orderBy: desc(reports.createdAt),
-    with: {
-      reporter: true,
-      reportedUser: true,
-      reportedPost: { with: { user: true, restaurant: true } },
-      reportedComment: { with: { user: true } },
-    },
-  });
+// Reports/suggestions are only readable by their submitter or an admin (see
+// their RLS policies) — withUserContext(adminId, ...) is what makes the
+// "or admin" half of that policy evaluate true here.
+export async function getPendingReports(adminId: string) {
+  return withUserContext(adminId, (tx) =>
+    tx.query.reports.findMany({
+      where: eq(reports.status, "pending"),
+      orderBy: desc(reports.createdAt),
+      with: {
+        reporter: true,
+        reportedUser: true,
+        reportedPost: { with: { user: true, restaurant: true } },
+        reportedComment: { with: { user: true } },
+      },
+    }),
+  );
 }
 
-export async function getPendingPlaceSuggestions() {
-  const db = getDb();
-  return db.query.placeSuggestions.findMany({
-    where: eq(placeSuggestions.status, "pending"),
-    orderBy: desc(placeSuggestions.createdAt),
-    with: { submittedByUser: true, restaurant: true },
-  });
+export async function getPendingPlaceSuggestions(adminId: string) {
+  return withUserContext(adminId, (tx) =>
+    tx.query.placeSuggestions.findMany({
+      where: eq(placeSuggestions.status, "pending"),
+      orderBy: desc(placeSuggestions.createdAt),
+      with: { submittedByUser: true, restaurant: true },
+    }),
+  );
 }
 
 export async function getRestaurantsForUser(userId: string) {

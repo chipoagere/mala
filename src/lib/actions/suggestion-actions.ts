@@ -1,6 +1,7 @@
 "use server";
 
 import { getDb } from "@/db";
+import { withUserContext } from "@/db/rls";
 import { placeSuggestions, restaurants } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
@@ -17,16 +18,17 @@ export async function suggestNewPlace(formData: FormData) {
 
   if (!name) return { error: "Tell us the restaurant's name." };
 
-  const db = getDb();
-  await db.insert(placeSuggestions).values({
-    type: "new_place",
-    submittedBy: session.user.id,
-    name,
-    category: category || null,
-    note,
-    lat: Number.isFinite(lat) ? lat : null,
-    lng: Number.isFinite(lng) ? lng : null,
-  });
+  await withUserContext(session.user.id, (tx) =>
+    tx.insert(placeSuggestions).values({
+      type: "new_place",
+      submittedBy: session.user.id!,
+      name,
+      category: category || null,
+      note,
+      lat: Number.isFinite(lat) ? lat : null,
+      lng: Number.isFinite(lng) ? lng : null,
+    }),
+  );
 
   return { ok: true };
 }
@@ -45,14 +47,16 @@ export async function suggestCorrection(restaurantId: string, formData: FormData
 
   if (!name && !category && !note) return { error: "Add what should change." };
 
-  await db.insert(placeSuggestions).values({
-    type: "correction",
-    restaurantId,
-    submittedBy: session.user.id,
-    name,
-    category,
-    note,
-  });
+  await withUserContext(session.user.id, (tx) =>
+    tx.insert(placeSuggestions).values({
+      type: "correction",
+      restaurantId,
+      submittedBy: session.user.id!,
+      name,
+      category,
+      note,
+    }),
+  );
 
   return { ok: true };
 }

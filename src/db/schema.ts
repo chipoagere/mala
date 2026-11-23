@@ -8,9 +8,19 @@ import {
   jsonb,
   doublePrecision,
   uniqueIndex,
+  pgPolicy,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
+
+// Row-level security helper: the signed-in user's id, set per-transaction by
+// lib/db/rls.ts's withUserContext. NULL for queries made without a session
+// (anonymous reads, sign-up) — comparisons against NULL are false, which is
+// the right default for every write policy below.
+const currentUserId = sql`current_setting('app.user_id', true)::uuid`;
+// Raw table/column names (not drizzle column refs) so this can be defined
+// before `users` below without a circular reference.
+const isCurrentUserAdmin = sql`exists (select 1 from users u where u.id = ${currentUserId} and u.is_admin)`;
 
 export const claimStatusEnum = ["unclaimed", "pending", "claimed"] as const;
 export type ClaimStatus = (typeof claimStatusEnum)[number];
@@ -33,20 +43,31 @@ export type ReportTargetType = (typeof reportTargetTypeEnum)[number];
 export const reportStatusEnum = ["pending", "resolved", "dismissed"] as const;
 export type ReportStatus = (typeof reportStatusEnum)[number];
 
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  name: text("name").notNull(),
-  username: text("username").notNull().unique(),
-  image: text("image"),
-  bio: text("bio"),
-  ageConfirmed: boolean("age_confirmed").notNull().default(false),
-  onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
-  isPrivate: boolean("is_private").notNull().default(false),
-  isAdmin: boolean("is_admin").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull().unique(),
+    passwordHash: text("password_hash").notNull(),
+    name: text("name").notNull(),
+    username: text("username").notNull().unique(),
+    image: text("image"),
+    bio: text("bio"),
+    ageConfirmed: boolean("age_confirmed").notNull().default(false),
+    onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
+    isPrivate: boolean("is_private").notNull().default(false),
+    isAdmin: boolean("is_admin").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Profiles are public (search, profile pages); sign-up has no session
+    // yet so insert is open — email/username uniqueness is what guards it.
+    pgPolicy("users_select_all", { for: "select", using: sql`true` }),
+    pgPolicy("users_insert_signup", { for: "insert", withCheck: sql`true` }),
+    pgPolicy("users_update_own", { for: "update", using: sql`${t.id} = ${currentUserId}`, withCheck: sql`${t.id} = ${currentUserId}` }),
+    pgPolicy("users_delete_own", { for: "delete", using: sql`${t.id} = ${currentUserId}` }),
+  ],
+).enableRLS();
 
 export const restaurants = pgTable("restaurants", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -77,30 +98,41 @@ export const restaurants = pgTable("restaurants", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const posts = pgTable("posts", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  restaurantId: uuid("restaurant_id")
-    .notNull()
-    .references(() => restaurants.id, { onDelete: "cascade" }),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  caption: text("caption"),
-  dishName: text("dish_name"),
-  rating: integer("rating").notNull(),
-  photos: jsonb("photos").$type<string[]>().notNull().default([]),
+export const posts = pgTable(
+  "posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    restaurantId: uuid("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    caption: text("caption"),
+    dishName: text("dish_name"),
+    rating: integer("rating").notNull(),
+    photos: jsonb("photos").$type<string[]>().notNull().default([]),
 
-  // Hook for later paid-promotion feature.
-  promoted: boolean("promoted").notNull().default(false),
-  promotedUntil: timestamp("promoted_until", { withTimezone: true }),
+    // Hook for later paid-promotion feature.
+    promoted: boolean("promoted").notNull().default(false),
+    promotedUntil: timestamp("promoted_until", { withTimezone: true }),
 
-  // "Post now" vs "post later": defaults to createdAt (post now), or a future
-  // time the author chose so the post doesn't appear — anywhere — until
-  // after they've actually left, without changing when it was created.
-  visibleAt: timestamp("visible_at", { withTimezone: true }).notNull().defaultNow(),
+    // "Post now" vs "post later": defaults to createdAt (post now), or a future
+    // time the author chose so the post doesn't appear — anywhere — until
+    // after they've actually left, without changing when it was created.
+    visibleAt: timestamp("visible_at", { withTimezone: true }).notNull().defaultNow(),
 
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    pgPolicy("posts_select_all", { for: "select", using: sql`true` }),
+    pgPolicy("posts_insert_own", { for: "insert", withCheck: sql`${t.userId} = ${currentUserId}` }),
+    pgPolicy("posts_update_own", { for: "update", using: sql`${t.userId} = ${currentUserId}`, withCheck: sql`${t.userId} = ${currentUserId}` }),
+    // Owner can always delete their own post; an admin can also remove one
+    // that's been reported (see admin-actions.ts resolveReport).
+    pgPolicy("posts_delete_own_or_admin", { for: "delete", using: sql`${t.userId} = ${currentUserId} or ${isCurrentUserAdmin}` }),
+  ],
+).enableRLS();
 
 export const follows = pgTable(
   "follows",
@@ -116,8 +148,18 @@ export const follows = pgTable(
     status: text("status", { enum: followStatusEnum }).notNull().default("accepted"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("follows_follower_following_idx").on(t.followerId, t.followingId)],
-);
+  (t) => [
+    uniqueIndex("follows_follower_following_idx").on(t.followerId, t.followingId),
+    pgPolicy("follows_select_all", { for: "select", using: sql`true` }),
+    pgPolicy("follows_insert_own", { for: "insert", withCheck: sql`${t.followerId} = ${currentUserId}` }),
+    // Only the target of a follow (not the follower) can accept/change its
+    // status — see acceptFollowRequest in follow-actions.ts.
+    pgPolicy("follows_update_target", { for: "update", using: sql`${t.followingId} = ${currentUserId}`, withCheck: sql`${t.followingId} = ${currentUserId}` }),
+    // Either side can end a follow: the follower unfollows/cancels a
+    // request, the target removes a follower/declines a request.
+    pgPolicy("follows_delete_either_side", { for: "delete", using: sql`${t.followerId} = ${currentUserId} or ${t.followingId} = ${currentUserId}` }),
+  ],
+).enableRLS();
 
 // Caches nearby-search results from the (slow, public) OSM Overpass API by a
 // rounded lat/lng grid cell, so most map pans hit Postgres instead of Overpass.
@@ -130,21 +172,32 @@ export const placeSearchCache = pgTable("place_search_cache", {
 // User-submitted "this place is missing" / "this is wrong" reports. We never
 // write back to OSM directly (no editor account) — these just queue up for
 // manual review (see the admin reports page).
-export const placeSuggestions = pgTable("place_suggestions", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  type: text("type", { enum: suggestionTypeEnum }).notNull(),
-  restaurantId: uuid("restaurant_id").references(() => restaurants.id, { onDelete: "cascade" }),
-  submittedBy: uuid("submitted_by")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  name: text("name"),
-  category: text("category"),
-  note: text("note"),
-  lat: doublePrecision("lat"),
-  lng: doublePrecision("lng"),
-  status: text("status", { enum: suggestionStatusEnum }).notNull().default("pending"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const placeSuggestions = pgTable(
+  "place_suggestions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    type: text("type", { enum: suggestionTypeEnum }).notNull(),
+    restaurantId: uuid("restaurant_id").references(() => restaurants.id, { onDelete: "cascade" }),
+    submittedBy: uuid("submitted_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name"),
+    category: text("category"),
+    note: text("note"),
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    status: text("status", { enum: suggestionStatusEnum }).notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    pgPolicy("place_suggestions_select_own_or_admin", {
+      for: "select",
+      using: sql`${t.submittedBy} = ${currentUserId} or ${isCurrentUserAdmin}`,
+    }),
+    pgPolicy("place_suggestions_insert_own", { for: "insert", withCheck: sql`${t.submittedBy} = ${currentUserId}` }),
+    pgPolicy("place_suggestions_update_admin", { for: "update", using: isCurrentUserAdmin, withCheck: isCurrentUserAdmin }),
+  ],
+).enableRLS();
 
 export const placeSuggestionsRelations = relations(placeSuggestions, ({ one }) => ({
   submittedByUser: one(users, { fields: [placeSuggestions.submittedBy], references: [users.id] }),
@@ -163,20 +216,35 @@ export const likes = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("likes_post_user_idx").on(t.postId, t.userId)],
-);
+  (t) => [
+    uniqueIndex("likes_post_user_idx").on(t.postId, t.userId),
+    pgPolicy("likes_select_all", { for: "select", using: sql`true` }),
+    pgPolicy("likes_insert_own", { for: "insert", withCheck: sql`${t.userId} = ${currentUserId}` }),
+    pgPolicy("likes_delete_own", { for: "delete", using: sql`${t.userId} = ${currentUserId}` }),
+  ],
+).enableRLS();
 
-export const comments = pgTable("comments", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  postId: uuid("post_id")
-    .notNull()
-    .references(() => posts.id, { onDelete: "cascade" }),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  body: text("body").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    pgPolicy("comments_select_all", { for: "select", using: sql`true` }),
+    pgPolicy("comments_insert_own", { for: "insert", withCheck: sql`${t.userId} = ${currentUserId}` }),
+    // Owner can delete their own comment; an admin can also remove one
+    // that's been reported (see admin-actions.ts resolveReport).
+    pgPolicy("comments_delete_own_or_admin", { for: "delete", using: sql`${t.userId} = ${currentUserId} or ${isCurrentUserAdmin}` }),
+  ],
+).enableRLS();
 
 // "Want to go" — saving a restaurant (reachable from its page or from any
 // post filed against it) rather than saving the post itself.
@@ -192,8 +260,13 @@ export const saves = pgTable(
       .references(() => restaurants.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("saves_user_restaurant_idx").on(t.userId, t.restaurantId)],
-);
+  (t) => [
+    uniqueIndex("saves_user_restaurant_idx").on(t.userId, t.restaurantId),
+    pgPolicy("saves_select_own", { for: "select", using: sql`${t.userId} = ${currentUserId}` }),
+    pgPolicy("saves_insert_own", { for: "insert", withCheck: sql`${t.userId} = ${currentUserId}` }),
+    pgPolicy("saves_delete_own", { for: "delete", using: sql`${t.userId} = ${currentUserId}` }),
+  ],
+).enableRLS();
 
 export const postTags = pgTable(
   "post_tags",
@@ -207,23 +280,46 @@ export const postTags = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("post_tags_post_user_idx").on(t.postId, t.taggedUserId)],
-);
+  (t) => [
+    uniqueIndex("post_tags_post_user_idx").on(t.postId, t.taggedUserId),
+    pgPolicy("post_tags_select_all", { for: "select", using: sql`true` }),
+    // Only the post's own author can tag people in it.
+    pgPolicy("post_tags_insert_post_owner", {
+      for: "insert",
+      withCheck: sql`exists (select 1 from posts p where p.id = ${t.postId} and p.user_id = ${currentUserId})`,
+    }),
+  ],
+).enableRLS();
 
-export const notifications = pgTable("notifications", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  // Who sees this notification.
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  type: text("type", { enum: notificationTypeEnum }).notNull(),
-  // Who/what caused it — all nullable since which ones apply depends on type.
-  actorId: uuid("actor_id").references(() => users.id, { onDelete: "cascade" }),
-  postId: uuid("post_id").references(() => posts.id, { onDelete: "cascade" }),
-  commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
-  read: boolean("read").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Who sees this notification.
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type", { enum: notificationTypeEnum }).notNull(),
+    // Who/what caused it — all nullable since which ones apply depends on type.
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "cascade" }),
+    postId: uuid("post_id").references(() => posts.id, { onDelete: "cascade" }),
+    commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+    read: boolean("read").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Only the recipient can see or mark-read their own notifications.
+    pgPolicy("notifications_select_own", { for: "select", using: sql`${t.userId} = ${currentUserId}` }),
+    // You can create a notification you're the actor behind (liking/
+    // commenting/following/tagging someone notifies *them*, triggered by
+    // *you*) — or a system one with no actor (e.g. the streak-risk cron).
+    pgPolicy("notifications_insert_as_actor_or_system", {
+      for: "insert",
+      withCheck: sql`${t.actorId} = ${currentUserId} or ${t.actorId} is null`,
+    }),
+    pgPolicy("notifications_update_own", { for: "update", using: sql`${t.userId} = ${currentUserId}`, withCheck: sql`${t.userId} = ${currentUserId}` }),
+  ],
+).enableRLS();
 
 export const blocks = pgTable(
   "blocks",
@@ -237,27 +333,42 @@ export const blocks = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("blocks_blocker_blocked_idx").on(t.blockerId, t.blockedId)],
-);
+  (t) => [
+    uniqueIndex("blocks_blocker_blocked_idx").on(t.blockerId, t.blockedId),
+    // Readable broadly (used server-side to filter search/suggestions/feeds
+    // both directions); only the blocker can create or remove their block.
+    pgPolicy("blocks_select_all", { for: "select", using: sql`true` }),
+    pgPolicy("blocks_insert_own", { for: "insert", withCheck: sql`${t.blockerId} = ${currentUserId}` }),
+    pgPolicy("blocks_delete_own", { for: "delete", using: sql`${t.blockerId} = ${currentUserId}` }),
+  ],
+).enableRLS();
 
 // Polymorphic-by-column rather than a generic (type, id) pair, so the right
 // foreign key still enforces referential integrity for whichever one of
 // these a given report is about.
-export const reports = pgTable("reports", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  reporterId: uuid("reporter_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  targetType: text("target_type", { enum: reportTargetTypeEnum }).notNull(),
-  reportedUserId: uuid("reported_user_id").references(() => users.id, { onDelete: "cascade" }),
-  reportedPostId: uuid("reported_post_id").references(() => posts.id, { onDelete: "cascade" }),
-  reportedCommentId: uuid("reported_comment_id").references(() => comments.id, { onDelete: "cascade" }),
-  reason: text("reason").notNull(),
-  status: text("status", { enum: reportStatusEnum }).notNull().default("pending"),
-  resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
-  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reporterId: uuid("reporter_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetType: text("target_type", { enum: reportTargetTypeEnum }).notNull(),
+    reportedUserId: uuid("reported_user_id").references(() => users.id, { onDelete: "cascade" }),
+    reportedPostId: uuid("reported_post_id").references(() => posts.id, { onDelete: "cascade" }),
+    reportedCommentId: uuid("reported_comment_id").references(() => comments.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    status: text("status", { enum: reportStatusEnum }).notNull().default("pending"),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    pgPolicy("reports_select_own_or_admin", { for: "select", using: sql`${t.reporterId} = ${currentUserId} or ${isCurrentUserAdmin}` }),
+    pgPolicy("reports_insert_own", { for: "insert", withCheck: sql`${t.reporterId} = ${currentUserId}` }),
+    pgPolicy("reports_update_admin", { for: "update", using: isCurrentUserAdmin, withCheck: isCurrentUserAdmin }),
+  ],
+).enableRLS();
 
 export const usersRelations = relations(users, ({ many }) => ({
   posts: many(posts),

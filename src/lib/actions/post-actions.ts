@@ -1,6 +1,7 @@
 "use server";
 
 import { getDb } from "@/db";
+import { withUserContext } from "@/db/rls";
 import { posts, restaurants, postTags, users } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { put } from "@vercel/blob";
@@ -23,6 +24,7 @@ async function uploadPhotos(formData: FormData): Promise<string[]> {
 export async function createPost(placeId: string, formData: FormData) {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in to post." };
+  const userId = session.user.id;
 
   const caption = String(formData.get("caption") || "").trim().slice(0, 1000) || null;
   const dishName = String(formData.get("dishName") || "").trim().slice(0, 120) || null;
@@ -43,38 +45,36 @@ export async function createPost(placeId: string, formData: FormData) {
   const delayMinutes = Math.max(0, Math.min(1440, Number(formData.get("delayMinutes")) || 0));
   const visibleAt = new Date(Date.now() + delayMinutes * 60_000);
 
-  const db = getDb();
-  const [post] = await db
-    .insert(posts)
-    .values({
-      restaurantId: restaurant.id,
-      userId: session.user.id,
-      caption,
-      dishName,
-      rating,
-      photos,
-      visibleAt,
-    })
-    .returning();
-
   const taggedUsernames = formData
     .getAll("tags")
     .map((t) => String(t).trim().toLowerCase())
     .filter(Boolean);
-  if (taggedUsernames.length > 0) {
-    const taggedUsers = await db.query.users.findMany({
-      where: inArray(users.username, taggedUsernames),
-    });
-    if (taggedUsers.length > 0) {
-      await db
-        .insert(postTags)
-        .values(taggedUsers.map((u) => ({ postId: post.id, taggedUserId: u.id })))
-        .onConflictDoNothing();
-      for (const u of taggedUsers) {
-        if (u.id === session.user.id) continue;
-        await notify({ userId: u.id, type: "tag", actorId: session.user.id, postId: post.id });
+
+  // RLS-scoped: posts/post_tags insert policies require app.user_id to
+  // match the row's owner (see schema.ts), which only this pooled,
+  // transaction-capable connection can set — getDb() can't hold a session.
+  const { post, taggedUsers } = await withUserContext(userId, async (tx) => {
+    const [post] = await tx
+      .insert(posts)
+      .values({ restaurantId: restaurant.id, userId, caption, dishName, rating, photos, visibleAt })
+      .returning();
+
+    let taggedUsers: (typeof users.$inferSelect)[] = [];
+    if (taggedUsernames.length > 0) {
+      taggedUsers = await tx.query.users.findMany({ where: inArray(users.username, taggedUsernames) });
+      if (taggedUsers.length > 0) {
+        await tx
+          .insert(postTags)
+          .values(taggedUsers.map((u) => ({ postId: post.id, taggedUserId: u.id })))
+          .onConflictDoNothing();
       }
     }
+    return { post, taggedUsers };
+  });
+
+  for (const u of taggedUsers) {
+    if (u.id === userId) continue;
+    await notify({ userId: u.id, type: "tag", actorId: userId, postId: post.id });
   }
 
   revalidatePath(`/restaurant/${placeId}`);
@@ -94,7 +94,7 @@ export async function deletePost(postId: string) {
 
   const restaurant = await db.query.restaurants.findFirst({ where: eq(restaurants.id, post.restaurantId) });
 
-  await db.delete(posts).where(eq(posts.id, postId));
+  await withUserContext(session.user.id, (tx) => tx.delete(posts).where(eq(posts.id, postId)));
 
   if (restaurant) revalidatePath(`/restaurant/${restaurant.placeId}`);
   revalidatePath(`/u/${session.user.username}`);

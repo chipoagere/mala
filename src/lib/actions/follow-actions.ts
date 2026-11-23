@@ -1,6 +1,7 @@
 "use server";
 
 import { getDb } from "@/db";
+import { withUserContext } from "@/db/rls";
 import { follows, users, blocks } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
@@ -23,11 +24,13 @@ export async function followUser(targetUserId: string, targetUsername: string) {
   if (!target) return { error: "User not found." };
 
   const status = target.isPrivate ? "pending" : "accepted";
-  const [inserted] = await db
-    .insert(follows)
-    .values({ followerId: session.user.id, followingId: targetUserId, status })
-    .onConflictDoNothing()
-    .returning();
+  const [inserted] = await withUserContext(session.user.id, (tx) =>
+    tx
+      .insert(follows)
+      .values({ followerId: session.user.id, followingId: targetUserId, status })
+      .onConflictDoNothing()
+      .returning(),
+  );
 
   if (inserted) {
     await notify({
@@ -46,10 +49,9 @@ export async function unfollowUser(targetUserId: string, targetUsername: string)
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in required." };
 
-  const db = getDb();
-  await db
-    .delete(follows)
-    .where(and(eq(follows.followerId, session.user.id), eq(follows.followingId, targetUserId)));
+  await withUserContext(session.user.id, (tx) =>
+    tx.delete(follows).where(and(eq(follows.followerId, session.user.id!), eq(follows.followingId, targetUserId))),
+  );
 
   revalidatePath(`/u/${targetUsername}`);
   revalidatePath("/feed");
@@ -60,11 +62,12 @@ export async function acceptFollowRequest(followerId: string) {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in required." };
 
-  const db = getDb();
-  await db
-    .update(follows)
-    .set({ status: "accepted" })
-    .where(and(eq(follows.followerId, followerId), eq(follows.followingId, session.user.id)));
+  await withUserContext(session.user.id, (tx) =>
+    tx
+      .update(follows)
+      .set({ status: "accepted" })
+      .where(and(eq(follows.followerId, followerId), eq(follows.followingId, session.user.id!))),
+  );
 
   await notify({ userId: followerId, type: "follow", actorId: session.user.id });
 
@@ -76,10 +79,9 @@ export async function declineFollowRequest(followerId: string) {
   const session = await auth();
   if (!session?.user?.id) return { error: "Sign in required." };
 
-  const db = getDb();
-  await db
-    .delete(follows)
-    .where(and(eq(follows.followerId, followerId), eq(follows.followingId, session.user.id)));
+  await withUserContext(session.user.id, (tx) =>
+    tx.delete(follows).where(and(eq(follows.followerId, followerId), eq(follows.followingId, session.user.id!))),
+  );
 
   revalidatePath("/notifications");
   return { ok: true };

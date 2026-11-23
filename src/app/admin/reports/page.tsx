@@ -15,7 +15,10 @@ export default async function AdminReportsPage() {
   const me = await db.query.users.findFirst({ where: eq(users.id, session.user.id) });
   if (!me?.isAdmin) notFound();
 
-  const [reports, suggestions] = await Promise.all([getPendingReports(), getPendingPlaceSuggestions()]);
+  const [reports, suggestions] = await Promise.all([
+    getPendingReports(session.user.id),
+    getPendingPlaceSuggestions(session.user.id),
+  ]);
 
   return (
     <main className="flex-1 flex flex-col max-w-2xl mx-auto w-full px-4 py-8">
