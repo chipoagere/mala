@@ -79,6 +79,7 @@ export function PostCard({
   const [commentError, setCommentError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const burstTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTapRef = useRef(0);
 
   function toggleLike() {
     if (!viewerId) return;
@@ -105,6 +106,20 @@ export function PostCard({
     if (burstTimeout.current) clearTimeout(burstTimeout.current);
     setBurst(true);
     burstTimeout.current = setTimeout(() => setBurst(false), 650);
+  }
+
+  // Mobile browsers fire `click` reliably on every tap but don't reliably
+  // fire the native `dblclick` event for two quick taps (that's a mouse
+  // concept) — so "double-tap to like" needs its own timing check instead
+  // of relying on onDoubleClick, which only ever worked with a real mouse.
+  function handlePhotoTap() {
+    const now = Date.now();
+    if (now - lastTapRef.current < 300) {
+      lastTapRef.current = 0;
+      handleDoubleTap();
+    } else {
+      lastTapRef.current = now;
+    }
   }
 
   function toggleSave() {
@@ -169,7 +184,7 @@ export function PostCard({
       {post.photos.length > 0 && (
         <div
           className="relative flex overflow-x-auto snap-x snap-mandatory bg-dark/5 select-none"
-          onDoubleClick={handleDoubleTap}
+          onClick={handlePhotoTap}
         >
           {post.photos.map((src, i) => (
             // eslint-disable-next-line @next/next/no-img-element
