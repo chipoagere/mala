@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { users as usersTable } from "@/db/schema";
-import { MalaMascot } from "@/components/mascot";
 import { RatingFace } from "@/components/mala-rating-faces";
 import { RestaurantMap } from "@/components/map";
 import { DEFAULT_CENTER } from "@/lib/geo";
 import { ProfileEditForm } from "@/components/profile-edit-form";
 import { FollowButton } from "@/components/follow-button";
 import { Button } from "@/components/ui/button";
+import { AppHeader } from "@/components/nav/app-header";
 
 type User = typeof usersTable.$inferSelect;
 
@@ -41,37 +41,46 @@ export function ProfileView({
 
   return (
     <main className="flex-1 flex flex-col">
-      <div className="px-4 py-6 flex flex-col items-center text-center">
-        {user.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={user.image} alt={user.name} className="w-20 h-20 rounded-full object-cover" />
-        ) : (
-          <MalaMascot expression="happy" size={80} />
-        )}
-        <h1 className="font-extrabold text-lg mt-3">{user.name}</h1>
-        <p className="text-xs text-muted">@{user.username}</p>
-        {user.bio && <p className="text-sm mt-2 max-w-sm">{user.bio}</p>}
+      <AppHeader title={`@${user.username}`} />
 
-        <div className="flex items-center gap-4 mt-3 text-sm">
-          <span>
-            <strong>{posts.length}</strong> <span className="text-muted">posts</span>
-          </span>
-          <span>
-            <strong>{followCounts.followers}</strong> <span className="text-muted">followers</span>
-          </span>
-          <span>
-            <strong>{followCounts.following}</strong> <span className="text-muted">following</span>
-          </span>
+      <div className="px-4 py-5">
+        <div className="flex items-center gap-5">
+          {user.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={user.image} alt={user.name} className="w-20 h-20 rounded-full object-cover shrink-0" />
+          ) : (
+            <div className="w-20 h-20 rounded-full shrink-0 bg-cream flex items-center justify-center text-2xl font-semibold text-muted">
+              {user.name.charAt(0).toUpperCase()}
+            </div>
+          )}
+
+          <div className="flex items-center gap-5 text-sm flex-1">
+            <span className="flex flex-col items-center">
+              <strong className="text-base">{posts.length}</strong>
+              <span className="text-muted text-xs">posts</span>
+            </span>
+            <span className="flex flex-col items-center">
+              <strong className="text-base">{followCounts.followers}</strong>
+              <span className="text-muted text-xs">followers</span>
+            </span>
+            <span className="flex flex-col items-center">
+              <strong className="text-base">{followCounts.following}</strong>
+              <span className="text-muted text-xs">following</span>
+            </span>
+          </div>
         </div>
 
+        <h1 className="font-semibold text-sm mt-3">{user.name}</h1>
+        {user.bio && <p className="text-sm text-muted mt-0.5">{user.bio}</p>}
+
         {streak.currentWeeks > 0 && (
-          <div className="pill bg-spice/10 text-spice text-xs font-bold px-4 py-1.5 mt-3 flex items-center gap-1.5">
+          <div className="pill bg-cream text-dark text-xs font-semibold px-3 py-1.5 mt-3 inline-flex items-center gap-1.5">
             🔥 {streak.currentWeeks}-week streak
-            {streak.atRisk && <span className="text-dark/60">· post soon!</span>}
+            {streak.atRisk && <span className="text-muted">· post soon!</span>}
           </div>
         )}
 
-        <div className="mt-4 flex gap-2">
+        <div className="mt-3 flex gap-2">
           {isSelf ? (
             <>
               <ProfileEditForm name={user.name} bio={user.bio} />
@@ -98,17 +107,16 @@ export function ProfileView({
         </div>
       )}
 
-      <div className="px-4 py-4">
-        <h2 className="font-extrabold text-sm text-muted uppercase tracking-wide mb-3">Posts</h2>
+      <div className="border-t border-dark/10 pt-3">
         {posts.length === 0 ? (
-          <p className="text-sm text-muted">No posts yet — find a restaurant on the map and post.</p>
+          <p className="text-sm text-muted px-4 pb-4">No posts yet — find a restaurant on the map and post.</p>
         ) : (
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-[2px]">
             {posts.map((post) => (
               <Link
                 key={post.id}
                 href={`/restaurant/${post.restaurant.placeId}`}
-                className="relative aspect-square rounded-xl overflow-hidden bg-dark/5"
+                className="relative aspect-square overflow-hidden bg-dark/5"
               >
                 {post.photos[0] ? (
                   // eslint-disable-next-line @next/next/no-img-element

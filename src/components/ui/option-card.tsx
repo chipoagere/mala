@@ -23,7 +23,7 @@ export function OptionCard({
     >
       <div className="flex items-center gap-2">
         {emoji && <span className="text-xl">{emoji}</span>}
-        <span className="font-bold text-sm">{label}</span>
+        <span className="font-semibold text-sm">{label}</span>
       </div>
       {sublabel && <p className="text-xs text-muted mt-0.5">{sublabel}</p>}
     </button>

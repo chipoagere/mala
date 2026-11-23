@@ -3,10 +3,10 @@ import Link from "next/link";
 export default function LegalPage() {
   return (
     <main className="flex-1 max-w-2xl w-full mx-auto px-6 py-10 text-sm leading-relaxed">
-      <Link href="/" className="text-muted font-bold">
+      <Link href="/" className="text-muted font-semibold">
         ← back
       </Link>
-      <h1 className="text-2xl font-extrabold mt-4 mb-4">Privacy &amp; terms</h1>
+      <h1 className="text-2xl font-semibold mt-4 mb-4">Privacy &amp; terms</h1>
 
       <p className="mb-4">
         Mala stores your account details (name, email) using our database provider. Your password is

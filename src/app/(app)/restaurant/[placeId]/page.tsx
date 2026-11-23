@@ -30,10 +30,10 @@ export default async function RestaurantPage({ params }: { params: Promise<{ pla
       </div>
 
       <div className="px-4 py-4">
-        <h1 className="font-extrabold text-xl">{restaurant.name}</h1>
+        <h1 className="font-semibold text-xl">{restaurant.name}</h1>
         <p className="text-sm text-muted">{restaurant.address}</p>
         {restaurant.primaryType && (
-          <span className="pill inline-block bg-cream text-xs font-bold px-3 py-1 mt-2">
+          <span className="pill inline-block bg-cream text-xs font-semibold px-3 py-1 mt-2">
             {restaurant.primaryType.replaceAll("_", " ")}
           </span>
         )}
@@ -44,7 +44,7 @@ export default async function RestaurantPage({ params }: { params: Promise<{ pla
       </div>
 
       <div className="px-4 pb-6 flex flex-col gap-3">
-        <h2 className="font-extrabold text-sm text-muted uppercase tracking-wide">
+        <h2 className="font-semibold text-sm text-muted uppercase tracking-wide">
           {postsForRestaurant.length} {postsForRestaurant.length === 1 ? "post" : "posts"}
         </h2>
         {postsForRestaurant.length === 0 ? (

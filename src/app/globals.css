@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6edd8;
-  --foreground: #1f1008;
-  --color-cream: #f6edd8;
-  --color-spice: #c2341e;
-  --color-spice-dark: #9c2516;
-  --color-gold: #d4860a;
-  --color-dark: #1f1008;
-  --color-muted: #8c6a4a;
-  --color-white: #fdfaf4;
+  --background: #fafafa;
+  --foreground: #262626;
+  --color-cream: #efefef;
+  --color-spice: #0095f6;
+  --color-spice-dark: #1877f2;
+  --color-gold: #ed4956;
+  --color-dark: #262626;
+  --color-muted: #8e8e8e;
+  --color-white: #ffffff;
 }
 
 @theme inline {
@@ -22,29 +22,30 @@
   --color-dark: var(--color-dark);
   --color-muted: var(--color-muted);
   --color-white: var(--color-white);
-  --font-sans: var(--font-nunito);
+  --font-sans: var(--font-inter);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-nunito), system-ui, sans-serif;
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 
 .pill {
-  border-radius: 30px;
+  border-radius: 20px;
 }
 
 .field {
-  border-radius: 1rem;
-  border: 1px solid rgba(31, 16, 8, 0.15);
-  padding: 0.625rem 1rem;
+  border-radius: 8px;
+  border: 1px solid rgba(38, 38, 38, 0.15);
+  padding: 0.625rem 0.875rem;
   font-size: 0.875rem;
   outline: none;
-  background: var(--color-white);
+  background: var(--color-cream);
 }
 .field:focus {
-  border-color: var(--color-spice);
+  border-color: rgba(38, 38, 38, 0.3);
+  background: var(--color-white);
 }
 
 @keyframes mala-float {

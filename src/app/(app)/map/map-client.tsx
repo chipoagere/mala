@@ -65,7 +65,7 @@ export function MapClient() {
         linkBase="/restaurant"
       />
       {loading && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 pill bg-white px-4 py-1.5 text-xs font-bold shadow-sm">
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 pill bg-white px-4 py-1.5 text-xs font-semibold shadow-sm">
           Finding restaurants…
         </div>
       )}

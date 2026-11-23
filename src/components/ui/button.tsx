@@ -5,13 +5,13 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const styles: Record<Variant, string> = {
   primary: "bg-spice text-white hover:bg-spice-dark",
-  secondary: "bg-white text-dark border border-dark/15 hover:bg-cream",
+  secondary: "bg-cream text-dark border border-dark/10 hover:bg-dark/10",
   ghost: "bg-transparent text-dark hover:bg-dark/5",
   danger: "bg-dark text-white hover:bg-dark/80",
 };
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 font-bold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed";
+  "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed";
 
 export const Button = forwardRef<
   HTMLButtonElement,

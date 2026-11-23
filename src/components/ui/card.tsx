@@ -6,7 +6,7 @@ export function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`rounded-3xl bg-white shadow-sm border border-dark/5 p-5 ${className}`}>
+    <div className={`rounded-xl bg-white border border-dark/10 p-6 ${className}`}>
       {children}
     </div>
   );

@@ -23,7 +23,7 @@ export function RatingFacePicker({
           aria-pressed={value === r.value}
         >
           <MalaMascot expression={r.expression} size={44} />
-          <span className="text-[10px] font-bold text-muted">{r.label}</span>
+          <span className="text-[10px] font-semibold text-muted">{r.label}</span>
         </button>
       ))}
     </div>

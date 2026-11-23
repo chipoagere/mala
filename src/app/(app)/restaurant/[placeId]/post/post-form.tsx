@@ -26,7 +26,7 @@ export function PostForm({ placeId }: { placeId: string }) {
   return (
     <form action={handleSubmit} className="flex flex-col gap-4">
       <div>
-        <label className="text-xs font-bold text-muted uppercase tracking-wide">How was it?</label>
+        <label className="text-xs font-semibold text-muted uppercase tracking-wide">How was it?</label>
         <div className="mt-2">
           <RatingFacePicker value={rating} onChange={setRating} />
         </div>
@@ -46,7 +46,7 @@ export function PostForm({ placeId }: { placeId: string }) {
       />
 
       <div>
-        <label className="text-xs font-bold text-muted uppercase tracking-wide">Photos</label>
+        <label className="text-xs font-semibold text-muted uppercase tracking-wide">Photos</label>
         <input
           type="file"
           name="photos"
@@ -56,7 +56,7 @@ export function PostForm({ placeId }: { placeId: string }) {
         />
       </div>
 
-      {error && <p className="text-xs text-spice font-bold">{error}</p>}
+      {error && <p className="text-xs text-gold font-semibold">{error}</p>}
 
       <Button type="submit" disabled={pending}>
         {pending ? "Posting…" : "Post"}

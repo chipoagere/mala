@@ -18,13 +18,13 @@ export async function FeedTabs({ active, posts }: { active: "following" | "trend
 
   return (
     <div className="flex-1 flex flex-col">
-      <div className="flex px-4 gap-2 border-b border-dark/10">
+      <div className="flex px-4 gap-6 border-b border-dark/10">
         {(["following", "trending"] as const).map((tab) => (
           <Link
             key={tab}
             href={`/feed?tab=${tab}`}
-            className={`px-3 py-2 text-sm font-bold border-b-2 -mb-px ${
-              active === tab ? "border-spice text-spice" : "border-transparent text-muted"
+            className={`py-3 text-sm font-semibold border-b-2 -mb-px transition ${
+              active === tab ? "border-dark text-dark" : "border-transparent text-muted"
             }`}
           >
             {tab === "following" ? "Following" : "Trending near you"}
@@ -32,7 +32,7 @@ export async function FeedTabs({ active, posts }: { active: "following" | "trend
         ))}
       </div>
 
-      <div className="px-4 py-4 flex flex-col gap-3">
+      <div className="flex flex-col divide-y divide-dark/10 sm:px-4 sm:py-4 sm:gap-3 sm:divide-y-0">
         {posts.length === 0 ? (
           <p className="text-sm text-muted text-center mt-10">
             {active === "following"

@@ -31,7 +31,7 @@ export function ProfileEditForm({ name, bio }: { name: string; bio: string | nul
     >
       <input name="name" defaultValue={name} className="field" placeholder="Name" />
       <textarea name="bio" defaultValue={bio ?? ""} rows={2} className="field resize-none" placeholder="Bio" />
-      {error && <p className="text-xs text-spice font-bold">{error}</p>}
+      {error && <p className="text-xs text-gold font-semibold">{error}</p>}
       <div className="flex gap-2">
         <Button type="submit" disabled={pending} className="flex-1">
           {pending ? "Saving…" : "Save"}
