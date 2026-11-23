@@ -103,19 +103,22 @@ function normalize(el: OverpassElement): PlaceSummary | null {
   };
 }
 
+// Kept short on purpose: because every call is serialized behind the one-
+// at-a-time queue above, a slow/hanging mirror doesn't just cost its own
+// caller time — it holds up every other area someone's waiting on behind
+// it. Failing fast (and letting the caller fall back to cache) keeps that
+// backlog from compounding when Overpass is struggling.
+const MIRROR_TIMEOUT_MS = 6000;
+
 async function overpassQuery(query: string): Promise<OverpassElement[]> {
   return enqueueOverpass(async () => {
-    // Each mirror gets its own bounded timeout so one bad/overloaded instance
-    // doesn't eat the whole request budget before the next mirror gets a
-    // turn — callers (queries.ts) cache successful results in Postgres so
-    // most real traffic never waits on Overpass at all regardless.
     for (const url of OVERPASS_URLS) {
       try {
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "text/plain", "User-Agent": USER_AGENT },
           body: query,
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(MIRROR_TIMEOUT_MS),
         });
         if (!res.ok) continue;
         const data: { elements?: OverpassElement[] } = await res.json();
@@ -137,10 +140,10 @@ export async function searchRestaurantsNearby({
   lng: number;
   radiusM?: number;
 }): Promise<PlaceSummary[]> {
-  // Kept under the per-mirror fetch timeout (10s) so Overpass's own
-  // server-side timeout elapses first, returning whatever it found instead
-  // of our client abort cutting it off with nothing.
-  const query = `[out:json][timeout:8];
+  // Kept under the per-mirror fetch timeout (MIRROR_TIMEOUT_MS) so
+  // Overpass's own server-side timeout elapses first, returning whatever it
+  // found instead of our client abort cutting it off with nothing.
+  const query = `[out:json][timeout:5];
 (
   node["amenity"~"^(restaurant|fast_food|cafe)$"](around:${radiusM},${lat},${lng});
   way["amenity"~"^(restaurant|fast_food|cafe)$"](around:${radiusM},${lat},${lng});
@@ -162,8 +165,8 @@ export async function getPlaceDetails(placeId: string): Promise<PlaceSummary | n
   // when the only verbosity modifier given is "tags".
   const query =
     type === "node"
-      ? `[out:json][timeout:10];node(${id});out center tags;`
-      : `[out:json][timeout:10];way(${id});out center tags;`;
+      ? `[out:json][timeout:5];node(${id});out center tags;`
+      : `[out:json][timeout:5];way(${id});out center tags;`;
 
   const elements = await overpassQuery(query);
   return elements[0] ? normalize(elements[0]) : null;
