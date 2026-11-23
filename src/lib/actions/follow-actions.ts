@@ -5,6 +5,7 @@ import { follows } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { notify } from "@/lib/actions/notification-actions";
 
 export async function followUser(targetUserId: string, targetUsername: string) {
   const session = await auth();
@@ -12,10 +13,15 @@ export async function followUser(targetUserId: string, targetUsername: string) {
   if (session.user.id === targetUserId) return { error: "You can't follow yourself." };
 
   const db = getDb();
-  await db
+  const [inserted] = await db
     .insert(follows)
     .values({ followerId: session.user.id, followingId: targetUserId })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning();
+
+  if (inserted) {
+    await notify({ userId: targetUserId, type: "follow", actorId: session.user.id });
+  }
 
   revalidatePath(`/u/${targetUsername}`);
   revalidatePath("/feed");

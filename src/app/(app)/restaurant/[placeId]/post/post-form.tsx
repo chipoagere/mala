@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { createPost } from "@/lib/actions/post-actions";
 import { Button } from "@/components/ui/button";
 import { RatingFacePicker } from "@/components/mala-rating-faces";
+import { TagFriendsInput } from "@/components/tag-friends-input";
 
 export function PostForm({ placeId }: { placeId: string }) {
   const [rating, setRating] = useState<number | null>(null);
@@ -44,6 +45,8 @@ export function PostForm({ placeId }: { placeId: string }) {
         rows={3}
         className="field resize-none"
       />
+
+      <TagFriendsInput />
 
       <div>
         <label className="text-xs font-semibold text-muted uppercase tracking-wide">Photos</label>

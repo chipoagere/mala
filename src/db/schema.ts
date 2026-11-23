@@ -21,6 +21,9 @@ export type SuggestionType = (typeof suggestionTypeEnum)[number];
 export const suggestionStatusEnum = ["pending", "reviewed", "dismissed"] as const;
 export type SuggestionStatus = (typeof suggestionStatusEnum)[number];
 
+export const notificationTypeEnum = ["follow", "like", "comment", "tag", "streak_risk"] as const;
+export type NotificationType = (typeof notificationTypeEnum)[number];
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
@@ -122,6 +125,80 @@ export const placeSuggestions = pgTable("place_suggestions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const likes = pgTable(
+  "likes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("likes_post_user_idx").on(t.postId, t.userId)],
+);
+
+export const comments = pgTable("comments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  postId: uuid("post_id")
+    .notNull()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// "Want to go" — saving a restaurant (reachable from its page or from any
+// post filed against it) rather than saving the post itself.
+export const saves = pgTable(
+  "saves",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    restaurantId: uuid("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("saves_user_restaurant_idx").on(t.userId, t.restaurantId)],
+);
+
+export const postTags = pgTable(
+  "post_tags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    taggedUserId: uuid("tagged_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("post_tags_post_user_idx").on(t.postId, t.taggedUserId)],
+);
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  // Who sees this notification.
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  type: text("type", { enum: notificationTypeEnum }).notNull(),
+  // Who/what caused it — all nullable since which ones apply depends on type.
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "cascade" }),
+  postId: uuid("post_id").references(() => posts.id, { onDelete: "cascade" }),
+  commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+  read: boolean("read").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   posts: many(posts),
   restaurantsOwned: many(restaurants),
@@ -132,12 +209,42 @@ export const restaurantsRelations = relations(restaurants, ({ many, one }) => ({
   canonical: one(restaurants, { fields: [restaurants.canonicalId], references: [restaurants.id] }),
 }));
 
-export const postsRelations = relations(posts, ({ one }) => ({
+export const postsRelations = relations(posts, ({ one, many }) => ({
   user: one(users, { fields: [posts.userId], references: [users.id] }),
   restaurant: one(restaurants, { fields: [posts.restaurantId], references: [restaurants.id] }),
+  likes: many(likes),
+  comments: many(comments),
+  tags: many(postTags),
 }));
 
 export const followsRelations = relations(follows, ({ one }) => ({
   follower: one(users, { fields: [follows.followerId], references: [users.id] }),
   following: one(users, { fields: [follows.followingId], references: [users.id] }),
+}));
+
+export const likesRelations = relations(likes, ({ one }) => ({
+  post: one(posts, { fields: [likes.postId], references: [posts.id] }),
+  user: one(users, { fields: [likes.userId], references: [users.id] }),
+}));
+
+export const commentsRelations = relations(comments, ({ one }) => ({
+  post: one(posts, { fields: [comments.postId], references: [posts.id] }),
+  user: one(users, { fields: [comments.userId], references: [users.id] }),
+}));
+
+export const savesRelations = relations(saves, ({ one }) => ({
+  user: one(users, { fields: [saves.userId], references: [users.id] }),
+  restaurant: one(restaurants, { fields: [saves.restaurantId], references: [restaurants.id] }),
+}));
+
+export const postTagsRelations = relations(postTags, ({ one }) => ({
+  post: one(posts, { fields: [postTags.postId], references: [posts.id] }),
+  taggedUser: one(users, { fields: [postTags.taggedUserId], references: [users.id] }),
+}));
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, { fields: [notifications.userId], references: [users.id] }),
+  actor: one(users, { fields: [notifications.actorId], references: [users.id] }),
+  post: one(posts, { fields: [notifications.postId], references: [posts.id] }),
+  comment: one(comments, { fields: [notifications.commentId], references: [comments.id] }),
 }));

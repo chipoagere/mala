@@ -27,6 +27,7 @@ export function ProfileView({
   streak,
   isSelf,
   isFollowing,
+  savedPlaces,
   onSignOut,
 }: {
   user: User;
@@ -36,6 +37,7 @@ export function ProfileView({
   streak: { currentWeeks: number; atRisk: boolean };
   isSelf: boolean;
   isFollowing?: boolean;
+  savedPlaces?: { placeId: string; name: string }[];
   onSignOut?: () => Promise<void>;
 }) {
   const center = places[0] ? { lat: places[0].lat, lng: places[0].lng } : DEFAULT_CENTER;
@@ -91,6 +93,23 @@ export function ProfileView({
           )}
         </div>
       </div>
+
+      {isSelf && savedPlaces && savedPlaces.length > 0 && (
+        <div className="px-4 pb-4">
+          <h2 className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">Saved places</h2>
+          <div className="flex gap-2 overflow-x-auto">
+            {savedPlaces.map((p) => (
+              <Link
+                key={p.placeId}
+                href={`/restaurant/${p.placeId}`}
+                className="pill bg-cream text-xs font-semibold px-3 py-1.5 whitespace-nowrap shrink-0"
+              >
+                {p.name}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {places.length > 0 && (
         <div className="h-40 px-4">

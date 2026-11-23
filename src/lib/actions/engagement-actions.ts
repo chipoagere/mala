@@ -1,0 +1,107 @@
+"use server";
+
+import { getDb } from "@/db";
+import { likes, comments, saves, posts } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+import { auth } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
+import { notify } from "@/lib/actions/notification-actions";
+
+export async function likePost(postId: string) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  const post = await db.query.posts.findFirst({ where: eq(posts.id, postId), with: { restaurant: true } });
+  if (!post) return { error: "Post not found." };
+
+  const [inserted] = await db
+    .insert(likes)
+    .values({ postId, userId: session.user.id })
+    .onConflictDoNothing()
+    .returning();
+
+  if (inserted) {
+    await notify({ userId: post.userId, type: "like", actorId: session.user.id, postId });
+  }
+
+  revalidatePath(`/restaurant/${post.restaurant.placeId}`);
+  revalidatePath("/feed");
+  return { ok: true };
+}
+
+export async function unlikePost(postId: string) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  await db.delete(likes).where(and(eq(likes.postId, postId), eq(likes.userId, session.user.id)));
+  revalidatePath("/feed");
+  return { ok: true };
+}
+
+export async function addComment(postId: string, formData: FormData) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const body = String(formData.get("body") || "").trim().slice(0, 500);
+  if (!body) return { error: "Say something first." };
+
+  const db = getDb();
+  const post = await db.query.posts.findFirst({ where: eq(posts.id, postId), with: { restaurant: true } });
+  if (!post) return { error: "Post not found." };
+
+  const [comment] = await db.insert(comments).values({ postId, userId: session.user.id, body }).returning();
+
+  await notify({ userId: post.userId, type: "comment", actorId: session.user.id, postId, commentId: comment.id });
+
+  revalidatePath(`/restaurant/${post.restaurant.placeId}`);
+  return { ok: true };
+}
+
+export async function fetchComments(postId: string) {
+  const db = getDb();
+  const rows = await db.query.comments.findMany({
+    where: eq(comments.postId, postId),
+    orderBy: (c, { asc }) => asc(c.createdAt),
+    with: { user: true },
+  });
+  return rows.map((c) => ({
+    id: c.id,
+    body: c.body,
+    createdAt: c.createdAt.toISOString(),
+    user: { name: c.user.name, username: c.user.username, image: c.user.image },
+  }));
+}
+
+export async function deleteComment(commentId: string) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  const comment = await db.query.comments.findFirst({ where: eq(comments.id, commentId) });
+  if (!comment || comment.userId !== session.user.id) return { error: "Comment not found." };
+
+  await db.delete(comments).where(eq(comments.id, commentId));
+  return { ok: true };
+}
+
+export async function toggleSaveRestaurant(restaurantId: string, restaurantPlaceId: string) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Sign in required." };
+
+  const db = getDb();
+  const existing = await db.query.saves.findFirst({
+    where: and(eq(saves.userId, session.user.id), eq(saves.restaurantId, restaurantId)),
+  });
+
+  if (existing) {
+    await db.delete(saves).where(eq(saves.id, existing.id));
+  } else {
+    await db.insert(saves).values({ userId: session.user.id, restaurantId }).onConflictDoNothing();
+  }
+
+  revalidatePath(`/restaurant/${restaurantPlaceId}`);
+  revalidatePath("/profile");
+  return { ok: true, saved: !existing };
+}

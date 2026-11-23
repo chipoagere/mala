@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/nav/app-header";
 import { UserSearch } from "@/components/user-search";
 import { UserRow } from "@/components/user-row";
 import { FollowButton } from "@/components/follow-button";
+import { InviteFriendsLink } from "@/components/invite-friends-link";
 
 export default async function PeoplePage() {
   const session = await auth();
@@ -16,8 +17,9 @@ export default async function PeoplePage() {
     <main className="flex-1 flex flex-col">
       <AppHeader title="People" />
 
-      <div className="px-4 pt-4">
+      <div className="px-4 pt-4 flex flex-col gap-3">
         <UserSearch currentUserId={session.user.id} />
+        <InviteFriendsLink username={session.user.username} />
       </div>
 
       <div className="mt-6">

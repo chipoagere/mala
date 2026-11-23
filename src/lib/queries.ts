@@ -1,6 +1,6 @@
 import "server-only";
 import { getDb } from "@/db";
-import { restaurants, posts, follows, users, placeSearchCache } from "@/db/schema";
+import { restaurants, posts, follows, users, placeSearchCache, likes, comments, saves, postTags, notifications } from "@/db/schema";
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { getPlaceDetails, searchRestaurantsNearby, type PlaceSummary } from "@/lib/places";
 import { haversineKm } from "@/lib/geo";
@@ -283,7 +283,7 @@ export async function getOrCreateRestaurant(
 
 // All restaurant ids that collapse into this one once duplicates are
 // merged: itself plus anything whose canonicalId points at it.
-async function getMergedRestaurantIds(restaurantId: string) {
+export async function getMergedRestaurantIds(restaurantId: string) {
   const db = getDb();
   const dupes = await db.query.restaurants.findMany({
     where: eq(restaurants.canonicalId, restaurantId),
@@ -449,6 +449,137 @@ export async function getSuggestedUsers(userId: string, limit = 10) {
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((row) => row.user);
+}
+
+export type PostEngagement = { likeCount: number; commentCount: number; liked: boolean };
+
+// Batched like/comment counts (+ whether the viewer liked each) for a list
+// of posts — one query per signal instead of N, used by any post list (feed,
+// restaurant page, profile grid detail).
+export async function getEngagementForPosts(postIds: string[], viewerId?: string | null): Promise<Map<string, PostEngagement>> {
+  const result = new Map<string, PostEngagement>();
+  if (postIds.length === 0) return result;
+
+  const [likeCounts, commentCounts, myLikes] = await Promise.all([
+    getDb()
+      .select({ postId: likes.postId, count: sql<number>`count(*)` })
+      .from(likes)
+      .where(inArray(likes.postId, postIds))
+      .groupBy(likes.postId),
+    getDb()
+      .select({ postId: comments.postId, count: sql<number>`count(*)` })
+      .from(comments)
+      .where(inArray(comments.postId, postIds))
+      .groupBy(comments.postId),
+    viewerId
+      ? getDb().query.likes.findMany({ where: and(inArray(likes.postId, postIds), eq(likes.userId, viewerId)) })
+      : Promise.resolve([]),
+  ]);
+
+  const likedSet = new Set(myLikes.map((l) => l.postId));
+  const likeCountMap = new Map(likeCounts.map((l) => [l.postId, Number(l.count)]));
+  const commentCountMap = new Map(commentCounts.map((c) => [c.postId, Number(c.count)]));
+
+  for (const postId of postIds) {
+    result.set(postId, {
+      likeCount: likeCountMap.get(postId) ?? 0,
+      commentCount: commentCountMap.get(postId) ?? 0,
+      liked: likedSet.has(postId),
+    });
+  }
+  return result;
+}
+
+export async function isRestaurantSaved(userId: string, restaurantId: string) {
+  const db = getDb();
+  const row = await db.query.saves.findFirst({
+    where: and(eq(saves.userId, userId), eq(saves.restaurantId, restaurantId)),
+  });
+  return !!row;
+}
+
+export async function getSavedRestaurantsForUser(userId: string) {
+  const db = getDb();
+  const rows = await db.query.saves.findMany({
+    where: eq(saves.userId, userId),
+    orderBy: (s, { desc }) => desc(s.createdAt),
+    with: { restaurant: true },
+  });
+  return rows.map((r) => r.restaurant);
+}
+
+export async function getTagsForPosts(postIds: string[]) {
+  const result = new Map<string, { name: string; username: string }[]>();
+  if (postIds.length === 0) return result;
+  const db = getDb();
+  const rows = await db.query.postTags.findMany({ where: inArray(postTags.postId, postIds), with: { taggedUser: true } });
+  for (const row of rows) {
+    const list = result.get(row.postId) ?? [];
+    list.push({ name: row.taggedUser.name, username: row.taggedUser.username });
+    result.set(row.postId, list);
+  }
+  return result;
+}
+
+export async function getSavedRestaurantIdSet(userId: string, restaurantIds: string[]) {
+  if (restaurantIds.length === 0) return new Set<string>();
+  const db = getDb();
+  const rows = await db.query.saves.findMany({
+    where: and(eq(saves.userId, userId), inArray(saves.restaurantId, restaurantIds)),
+  });
+  return new Set(rows.map((r) => r.restaurantId));
+}
+
+// People the viewer follows who've posted at any of these (merged) restaurant
+// ids — shown on a restaurant page as "friends who've been here".
+export async function getFriendsWhoVisited(restaurantIds: string[], viewerId: string, limit = 6) {
+  if (restaurantIds.length === 0) return [];
+  const db = getDb();
+  const followedRows = await db.query.follows.findMany({ where: eq(follows.followerId, viewerId) });
+  const followedIds = followedRows.map((f) => f.followingId);
+  if (followedIds.length === 0) return [];
+
+  const rows = await db.query.posts.findMany({
+    where: and(inArray(posts.restaurantId, restaurantIds), inArray(posts.userId, followedIds)),
+    with: { user: true },
+    limit: 50,
+  });
+
+  const seen = new Map<string, (typeof rows)[number]["user"]>();
+  for (const row of rows) {
+    if (!seen.has(row.user.id)) seen.set(row.user.id, row.user);
+  }
+  return [...seen.values()].slice(0, limit);
+}
+
+export async function getAverageRating(restaurantIds: string[]) {
+  if (restaurantIds.length === 0) return null;
+  const db = getDb();
+  const [row] = await db
+    .select({ avg: sql<number>`avg(${posts.rating})`, count: sql<number>`count(*)` })
+    .from(posts)
+    .where(inArray(posts.restaurantId, restaurantIds));
+  if (!row || Number(row.count) === 0) return null;
+  return { average: Number(row.avg), count: Number(row.count) };
+}
+
+export async function getNotificationsForUser(userId: string, limit = 50) {
+  const db = getDb();
+  return db.query.notifications.findMany({
+    where: eq(notifications.userId, userId),
+    orderBy: desc(notifications.createdAt),
+    limit,
+    with: { actor: true, post: { with: { restaurant: true } } },
+  });
+}
+
+export async function getUnreadNotificationCount(userId: string) {
+  const db = getDb();
+  const [row] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
+  return Number(row?.count ?? 0);
 }
 
 export async function getRestaurantsForUser(userId: string) {

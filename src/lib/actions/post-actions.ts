@@ -1,11 +1,12 @@
 "use server";
 
 import { getDb } from "@/db";
-import { posts, restaurants } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { posts, restaurants, postTags, users } from "@/db/schema";
+import { eq, inArray } from "drizzle-orm";
 import { put } from "@vercel/blob";
 import { auth } from "@/lib/auth";
 import { getOrCreateRestaurant } from "@/lib/queries";
+import { notify } from "@/lib/actions/notification-actions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -37,14 +38,37 @@ export async function createPost(placeId: string, formData: FormData) {
   const photos = await uploadPhotos(formData);
 
   const db = getDb();
-  await db.insert(posts).values({
-    restaurantId: restaurant.id,
-    userId: session.user.id,
-    caption,
-    dishName,
-    rating,
-    photos,
-  });
+  const [post] = await db
+    .insert(posts)
+    .values({
+      restaurantId: restaurant.id,
+      userId: session.user.id,
+      caption,
+      dishName,
+      rating,
+      photos,
+    })
+    .returning();
+
+  const taggedUsernames = formData
+    .getAll("tags")
+    .map((t) => String(t).trim().toLowerCase())
+    .filter(Boolean);
+  if (taggedUsernames.length > 0) {
+    const taggedUsers = await db.query.users.findMany({
+      where: inArray(users.username, taggedUsernames),
+    });
+    if (taggedUsers.length > 0) {
+      await db
+        .insert(postTags)
+        .values(taggedUsers.map((u) => ({ postId: post.id, taggedUserId: u.id })))
+        .onConflictDoNothing();
+      for (const u of taggedUsers) {
+        if (u.id === session.user.id) continue;
+        await notify({ userId: u.id, type: "tag", actorId: session.user.id, postId: post.id });
+      }
+    }
+  }
 
   revalidatePath(`/restaurant/${placeId}`);
   revalidatePath(`/u/${session.user.username}`);
