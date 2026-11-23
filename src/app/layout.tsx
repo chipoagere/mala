@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Playwrite_AU_SA } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "next-auth/react";
@@ -22,6 +22,22 @@ const playwriteAuSa = Playwrite_AU_SA({
 export const metadata: Metadata = {
   title: "Mala — eat out, together.",
   description: "Find restaurants, post what you ate, and see where your friends have been.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Mala",
+  },
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/apple-touch-icon.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#1a1a1a",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
