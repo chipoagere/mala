@@ -78,6 +78,9 @@ export const restaurants = pgTable("restaurants", {
   lng: doublePrecision("lng").notNull(),
   primaryType: text("primary_type"),
   photoUrl: text("photo_url"),
+  // Diet tags OSM actually has for this place (see DIET_TAGS in lib/places.ts)
+  // — never inferred/guessed, so an empty array means "not tagged," not "no."
+  dietTags: jsonb("diet_tags").$type<string[]>().notNull().default([]),
   // Nothing currently populates this (no code reads it either) — it used to
   // default to "Harare" for every restaurant worldwide, which was simply
   // wrong. Left nullable rather than guessing a value from lat/lng.
@@ -394,6 +397,65 @@ export const reports = pgTable(
     pgPolicy("reports_update_admin", { for: "update", using: isCurrentUserAdmin, withCheck: isCurrentUserAdmin }),
   ],
 ).enableRLS();
+
+// "Mala Minutes" — short-form vertical video posts, separate from the photo
+// posts above (different shape: one video, optionally tied to a restaurant,
+// surfaced in an endlessly-scrolling for-you feed rather than a post grid).
+export const minutes = pgTable(
+  "minutes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Nullable: a Minute doesn't have to be filed against a restaurant.
+    restaurantId: uuid("restaurant_id").references(() => restaurants.id, { onDelete: "set null" }),
+    videoUrl: text("video_url").notNull(),
+    thumbnailUrl: text("thumbnail_url"),
+    caption: text("caption"),
+    // Cuisine/diet/hashtag tokens derived at creation time (see
+    // lib/minutes.ts) — used only to rank "more like this" in the for-you
+    // feed, never shown as a claim about the place itself.
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    pgPolicy("minutes_select_all", { for: "select", using: sql`true` }),
+    pgPolicy("minutes_insert_own", { for: "insert", withCheck: sql`${t.userId} = ${currentUserId}` }),
+    pgPolicy("minutes_delete_own", { for: "delete", using: sql`${t.userId} = ${currentUserId}` }),
+  ],
+).enableRLS();
+
+export const minuteLikes = pgTable(
+  "minute_likes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    minuteId: uuid("minute_id")
+      .notNull()
+      .references(() => minutes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("minute_likes_minute_user_idx").on(t.minuteId, t.userId),
+    pgPolicy("minute_likes_select_all", { for: "select", using: sql`true` }),
+    pgPolicy("minute_likes_insert_own", { for: "insert", withCheck: sql`${t.userId} = ${currentUserId}` }),
+    pgPolicy("minute_likes_delete_own", { for: "delete", using: sql`${t.userId} = ${currentUserId}` }),
+  ],
+).enableRLS();
+
+export const minutesRelations = relations(minutes, ({ one, many }) => ({
+  user: one(users, { fields: [minutes.userId], references: [users.id] }),
+  restaurant: one(restaurants, { fields: [minutes.restaurantId], references: [restaurants.id] }),
+  likes: many(minuteLikes),
+}));
+
+export const minuteLikesRelations = relations(minuteLikes, ({ one }) => ({
+  minute: one(minutes, { fields: [minuteLikes.minuteId], references: [minutes.id] }),
+  user: one(users, { fields: [minuteLikes.userId], references: [users.id] }),
+}));
 
 export const usersRelations = relations(users, ({ many }) => ({
   posts: many(posts),

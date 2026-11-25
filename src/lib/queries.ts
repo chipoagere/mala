@@ -16,9 +16,11 @@ import {
   blocks,
   reports,
   placeSuggestions,
+  minutes,
+  minuteLikes,
 } from "@/db/schema";
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { getPlaceDetails, searchRestaurantsNearby, OverpassUnavailableError, type PlaceSummary } from "@/lib/places";
+import { getPlaceDetails, searchRestaurantsNearby, OverpassUnavailableError, type PlaceSummary, type DietTag } from "@/lib/places";
 import { haversineKm } from "@/lib/geo";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -115,6 +117,7 @@ async function getKnownRestaurantsNear(lat: number, lng: number, radiusM: number
     lng: r.lng,
     primaryType: r.primaryType,
     photoUrl: r.photoUrl,
+    dietTags: (r.dietTags as DietTag[]) ?? [],
   }));
 }
 
@@ -304,6 +307,7 @@ export async function getOrCreateRestaurant(
         lng: details.lng,
         primaryType: details.primaryType,
         photoUrl: details.photoUrl,
+        dietTags: details.dietTags,
         lastSyncedAt: new Date(),
         updatedAt: new Date(),
       })
@@ -322,6 +326,7 @@ export async function getOrCreateRestaurant(
       lng: details.lng,
       primaryType: details.primaryType,
       photoUrl: details.photoUrl,
+      dietTags: details.dietTags,
     })
     .returning();
   return dedupeRestaurant(created);
@@ -789,4 +794,98 @@ export async function getRestaurantsForUser(userId: string) {
     .innerJoin(restaurants, eq(posts.restaurantId, restaurants.id))
     .where(eq(posts.userId, userId));
   return rows;
+}
+
+const TAG_AFFINITY_WEIGHT = 3;
+const MINUTE_LIKE_WEIGHT = 0.5;
+const MINUTES_CANDIDATE_POOL = 300; // recent minutes scored in JS, same scale as getSuggestedUsers
+
+export type MinuteEngagement = { likeCount: number; liked: boolean };
+
+// Batched like counts (+ whether the viewer liked each) for a list of
+// Minutes — same shape/purpose as getEngagementForPosts above.
+export async function getEngagementForMinutes(minuteIds: string[], viewerId?: string | null): Promise<Map<string, MinuteEngagement>> {
+  const result = new Map<string, MinuteEngagement>();
+  if (minuteIds.length === 0) return result;
+
+  const [likeCounts, myLikes] = await Promise.all([
+    getDb()
+      .select({ minuteId: minuteLikes.minuteId, count: sql<number>`count(*)` })
+      .from(minuteLikes)
+      .where(inArray(minuteLikes.minuteId, minuteIds))
+      .groupBy(minuteLikes.minuteId),
+    viewerId
+      ? getDb().query.minuteLikes.findMany({ where: and(inArray(minuteLikes.minuteId, minuteIds), eq(minuteLikes.userId, viewerId)) })
+      : Promise.resolve([]),
+  ]);
+
+  const likedSet = new Set(myLikes.map((l) => l.minuteId));
+  const likeCountMap = new Map(likeCounts.map((l) => [l.minuteId, Number(l.count)]));
+
+  for (const minuteId of minuteIds) {
+    result.set(minuteId, { likeCount: likeCountMap.get(minuteId) ?? 0, liked: likedSet.has(minuteId) });
+  }
+  return result;
+}
+
+// "For you": a content-based ranking over a recent pool of Minutes, scored
+// per viewer by overlap with the tags (cuisine/diet/hashtags) on Minutes
+// they've liked before — same scores-Map-in-JS approach as
+// getSuggestedUsers, which is the right scale for this app's data volume.
+// A brand-new viewer with no like history gets a plain recency+popularity
+// feed (the same pool, just without the affinity term), which doubles as
+// the trending/cold-start case rather than needing a separate code path.
+export async function getMinutesForYou(viewerId: string | null, limit = 15) {
+  const db = getDb();
+  const blockedIds = viewerId ? await getBlockedIds(viewerId) : new Set<string>();
+
+  const pool = await db.query.minutes.findMany({
+    orderBy: desc(minutes.createdAt),
+    limit: MINUTES_CANDIDATE_POOL,
+    with: { user: true, restaurant: true },
+  });
+  const candidates = pool.filter((m) => !blockedIds.has(m.userId));
+  if (candidates.length === 0) return [];
+
+  const candidateIds = candidates.map((m) => m.id);
+  const [engagement, likedTagRows] = await Promise.all([
+    getEngagementForMinutes(candidateIds, viewerId),
+    viewerId
+      ? db
+          .select({ tags: minutes.tags })
+          .from(minuteLikes)
+          .innerJoin(minutes, eq(minuteLikes.minuteId, minutes.id))
+          .where(eq(minuteLikes.userId, viewerId))
+      : Promise.resolve([]),
+  ]);
+
+  const tagAffinity = new Map<string, number>();
+  for (const row of likedTagRows) {
+    for (const tag of (row.tags as string[]) ?? []) tagAffinity.set(tag, (tagAffinity.get(tag) ?? 0) + 1);
+  }
+
+  const now = Date.now();
+  const scored = candidates.map((m) => {
+    const likeCount = engagement.get(m.id)?.likeCount ?? 0;
+    const tagScore = (m.tags as string[]).reduce((sum, t) => sum + (tagAffinity.get(t) ?? 0), 0) * TAG_AFFINITY_WEIGHT;
+    const popularityScore = likeCount * MINUTE_LIKE_WEIGHT;
+    // Halves every ~3 days so a well-liked clip doesn't dominate forever.
+    const ageDays = (now - new Date(m.createdAt).getTime()) / (1000 * 60 * 60 * 24);
+    const recencyScore = Math.pow(0.5, ageDays / 3) * 2;
+    return { minute: m, score: tagScore + popularityScore + recencyScore };
+  });
+
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ minute: m }) => ({
+      id: m.id,
+      videoUrl: m.videoUrl,
+      thumbnailUrl: m.thumbnailUrl,
+      caption: m.caption,
+      createdAt: m.createdAt,
+      user: { id: m.user.id, name: m.user.name, username: m.user.username, image: m.user.image },
+      restaurant: m.restaurant ? { id: m.restaurant.id, name: m.restaurant.name, placeId: m.restaurant.placeId } : null,
+      engagement: engagement.get(m.id) ?? { likeCount: 0, liked: false },
+    }));
 }

@@ -38,6 +38,7 @@ export async function checkRateLimit(key: string, limit: number, windowSeconds: 
 
 export const RATE_LIMITS = {
   post: { limit: 10, windowSeconds: 60 * 60 }, // 10 posts/hour
+  minute: { limit: 10, windowSeconds: 60 * 60 }, // 10 Mala Minutes/hour
   comment: { limit: 30, windowSeconds: 60 * 60 }, // 30 comments/hour
   follow: { limit: 60, windowSeconds: 60 * 60 }, // 60 follows/hour
   signup: { limit: 5, windowSeconds: 60 * 60 }, // 5 sign-ups/hour per IP

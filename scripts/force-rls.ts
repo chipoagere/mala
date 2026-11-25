@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 const TABLES = [
   "users", "posts", "follows", "likes", "comments", "saves",
   "post_tags", "notifications", "blocks", "reports", "place_suggestions",
+  "minutes", "minute_likes",
 ];
 
 async function main() {
