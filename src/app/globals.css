@@ -92,3 +92,34 @@ body {
   background: var(--color-muted);
   border-radius: 8px;
 }
+
+/* Landing page only — warm orange/red/cream vibe, kept off the rest of the
+   (deliberately black & white) app via this scoped class. */
+.landing {
+  --landing-cream: #fdf3e7;
+  --landing-orange: #f4692b;
+  --landing-orange-dark: #d9531d;
+  --landing-red: #c6342a;
+  --landing-ink: #2a1708;
+  background: var(--landing-cream);
+  color: var(--landing-ink);
+}
+.landing .font-display {
+  font-family: var(--font-anton), var(--font-inter), sans-serif;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+@keyframes landing-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.landing-marquee-track {
+  animation: landing-marquee 32s linear infinite;
+}
+.landing-marquee-row:hover .landing-marquee-track {
+  animation-play-state: paused;
+}
+.landing-marquee-row-reverse .landing-marquee-track {
+  animation-direction: reverse;
+}

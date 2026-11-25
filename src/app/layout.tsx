@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Playwrite_AU_SA } from "next/font/google";
+import { Inter, Playwrite_AU_SA, Anton } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "next-auth/react";
 import { Analytics } from "@vercel/analytics/next";
@@ -17,6 +17,14 @@ const inter = Inter({
 const playwriteAuSa = Playwrite_AU_SA({
   variable: "--font-playwrite-au",
   weight: "400",
+});
+
+// Big, condensed, poster-style display face for the landing page's bold
+// headlines — the rest of the app stays on Inter.
+const anton = Anton({
+  variable: "--font-anton",
+  weight: "400",
+  subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
@@ -42,7 +50,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${playwriteAuSa.variable} h-full antialiased`}>
+    <html lang="en" className={`${inter.variable} ${playwriteAuSa.variable} ${anton.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-cream text-dark">
         <SessionProvider>{children}</SessionProvider>
         <Analytics />

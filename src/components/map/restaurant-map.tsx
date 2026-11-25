@@ -16,10 +16,114 @@ import { haversineKm } from "@/lib/geo";
 config.WORKER_URL = "/maplibre-gl-worker.mjs";
 
 // OpenFreeMap's "Liberty" style — a free, keyless, planet-wide vector
-// basemap (no account, no rate limits, no CARTO-style key gate).
+// basemap (no account, no rate limits, no CARTO-style key gate). We keep its
+// geometry/label layout (that's the "Google Maps-clean" part) and only
+// recolor it below to the app's cream/orange/red palette.
 const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &middot; <a href="https://openfreemap.org">OpenFreeMap</a>';
+
+// Recolors Liberty's layers in place (same geometry, widths, and label
+// placement — only fill/line/text colors change) so the map reads as "Mala"
+// rather than a generic grey/blue basemap. Water stays a muted, desaturated
+// teal rather than true orange/red: recognizable-as-water is a legibility
+// requirement Google Maps itself doesn't break, even in a themed palette.
+function applyWarmTheme(map: MapLibreMap) {
+  const set = (id: string, prop: string, value: string) => {
+    if (!map.getLayer(id)) return;
+    // setPaintProperty's typing wants a literal keyof-AllPaintProperties, but
+    // these layer ids and paint prop names are only known at runtime (we're
+    // recoloring whatever Liberty happens to ship for them).
+    (map.setPaintProperty as (id: string, name: string, value: unknown) => void)(id, prop, value);
+  };
+
+  set("background", "background-color", "#fbf1e2");
+  set("natural_earth", "raster-opacity", "0.15");
+
+  // Parks, woods, grass, cemeteries — muted warm sage rather than Liberty's green.
+  for (const id of ["park", "landuse_residential", "landcover_wood", "landcover_grass", "landcover_wetland", "landuse_cemetery"]) {
+    set(id, "fill-color", "#e4d9b3");
+  }
+  set("park_outline", "line-color", "#cdbd84");
+  for (const id of ["landuse_pitch", "landuse_track"]) set(id, "fill-color", "#ecdcc0");
+  for (const id of ["landuse_hospital", "landuse_school"]) set(id, "fill-color", "#f6e3cd");
+  set("landcover_sand", "fill-color", "#f3e4c8");
+  set("landcover_ice", "fill-color", "#f7ecd9");
+
+  // Water: a muted warm-teal, not the stock bright blue, but still legibly water.
+  for (const id of ["water", "waterway_tunnel", "waterway_river", "waterway_other"]) {
+    set(id, id === "water" ? "fill-color" : "line-color", "#bcd6cd");
+  }
+  set("water_name_point_label", "text-color", "#5c7d73");
+  set("water_name_line_label", "text-color", "#5c7d73");
+
+  for (const id of ["aeroway_fill"]) set(id, "fill-color", "#f0e2cb");
+  for (const id of ["aeroway_runway", "aeroway_taxiway"]) set(id, "line-color", "#d8c6a6");
+
+  // Roads, by class, across their tunnel/road/bridge variants: motorways get
+  // the boldest red, down through orange, tan, and plain cream for minor streets.
+  const roadColor: Record<string, string> = {
+    motorway: "#d8491f",
+    motorway_link: "#d8491f",
+    trunk_primary: "#f08a3c",
+    secondary_tertiary: "#f5c384",
+    minor: "#ffffff",
+    link: "#ffffff",
+    service_track: "#f3e6cf",
+    street: "#ffffff",
+    path_pedestrian: "#f3e6cf",
+  };
+  const roadCasing: Record<string, string> = {
+    motorway: "#8c2c10",
+    motorway_link: "#8c2c10",
+    trunk_primary: "#c96a2a",
+    secondary_tertiary: "#dba968",
+    minor: "#e6d2ad",
+    link: "#e6d2ad",
+    service_track: "#dfc9a3",
+    street: "#e6d2ad",
+    path_pedestrian: "#dfc9a3",
+  };
+  for (const prefix of ["tunnel", "road", "bridge"]) {
+    for (const cls of Object.keys(roadColor)) {
+      set(`${prefix}_${cls}`, "line-color", roadColor[cls]);
+      set(`${prefix}_${cls}_casing`, "line-color", roadCasing[cls]);
+    }
+    for (const rail of ["major_rail", "transit_rail"]) {
+      set(`${prefix}_${rail}`, "line-color", "#b8a383");
+      set(`${prefix}_${rail}_hatching`, "line-color", "#b8a383");
+    }
+  }
+
+  set("building", "fill-color", "#f3ddbe");
+
+  for (const id of ["boundary_2", "boundary_3", "boundary_disputed"]) set(id, "line-color", "#c6342a");
+
+  // Labels: warm ink with a cream halo instead of pure black-on-white.
+  const labelLayers = [
+    "label_other",
+    "label_village",
+    "label_town",
+    "label_state",
+    "label_city",
+    "label_city_capital",
+    "label_country_3",
+    "label_country_2",
+    "label_country_1",
+    "highway-name-path",
+    "highway-name-minor",
+    "highway-name-major",
+    "airport",
+    "poi_r20",
+    "poi_r7",
+    "poi_r1",
+    "poi_transit",
+  ];
+  for (const id of labelLayers) {
+    set(id, "text-color", "#3a2512");
+    set(id, "text-halo-color", "#fbf1e2");
+  }
+}
 
 // Small, minimal pin: a plain dark dot with a white ring. No emoji, no colour.
 function dotPinElement(active: boolean) {
@@ -30,7 +134,7 @@ function dotPinElement(active: boolean) {
     "border-radius:50%",
     "border:2.5px solid white",
     "box-shadow:0 1px 4px rgba(0,0,0,.35)",
-    `background:${active ? "#1a1a1a" : "#1a1a1a"}`,
+    `background:${active ? "#c6342a" : "#f4692b"}`,
     `transform:scale(${active ? 1.3 : 1})`,
     "cursor:pointer",
   ].join(";");
@@ -63,7 +167,7 @@ function clusterElement(count: number) {
     `width:${size}px`,
     `height:${size}px`,
     "border-radius:50%",
-    "background:#1a1a1a",
+    "background:#c6342a",
     "color:white",
     "display:flex",
     "align-items:center",
@@ -80,7 +184,7 @@ function clusterElement(count: number) {
 function youElement() {
   const el = document.createElement("div");
   el.style.cssText =
-    "width:16px;height:16px;border-radius:50%;border:3px solid white;box-shadow:0 1px 4px rgba(0,0,0,.4);background:#1a1a1a;";
+    "width:16px;height:16px;border-radius:50%;border:3px solid white;box-shadow:0 1px 4px rgba(0,0,0,.4);background:#2a1708;";
   return el;
 }
 
@@ -231,6 +335,7 @@ export function RestaurantMap({
       attributionControl: false,
     });
     map.addControl(new AttributionControl({ compact: true, customAttribution: ATTRIBUTION }));
+    map.on("load", () => applyWarmTheme(map));
     // Bottom-right, not top-left — the search bar sits centered along the top
     // edge and would otherwise sit on top of the zoom buttons on narrow screens.
     map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
