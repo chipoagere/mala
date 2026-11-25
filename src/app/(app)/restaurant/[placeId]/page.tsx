@@ -13,7 +13,7 @@ import { LinkButton } from "@/components/ui/button";
 import { PostCard } from "@/components/post-card";
 import { auth } from "@/lib/auth";
 import { restaurantFallbackFromSearchParams } from "@/lib/places";
-import { placeLabelText } from "@/lib/place-labels";
+import { placeLabelText, dietTagLabels } from "@/lib/place-labels";
 import { SuggestPlaceForm } from "@/components/suggest-place-form";
 import { SaveRestaurantButton } from "@/components/save-restaurant-button";
 import { UserAvatar } from "@/components/user-row";
@@ -85,6 +85,23 @@ export default async function RestaurantPage({
             </span>
           )}
         </div>
+
+        {dietTagLabels(restaurant.dietTags).length > 0 && (
+          <div className="flex items-center gap-2 mt-2 flex-wrap">
+            {dietTagLabels(restaurant.dietTags).map((label) => (
+              <span
+                key={label}
+                className="pill inline-block text-xs font-semibold px-3 py-1"
+                style={{ background: "#fdf3e7", color: "#c6342a" }}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+        )}
+        {dietTagLabels(restaurant.dietTags).length > 0 && (
+          <p className="text-[11px] text-muted mt-1">As tagged on OpenStreetMap — always worth confirming with the restaurant.</p>
+        )}
 
         {friends.length > 0 && (
           <div className="flex items-center gap-2 mt-3">

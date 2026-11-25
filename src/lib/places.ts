@@ -40,6 +40,13 @@ function enqueueOverpass<T>(fn: () => Promise<T>): Promise<T> {
   return result;
 }
 
+// OSM's diet:* tags are opt-in and sparse — most places simply have none —
+// so these are only ever shown as "tagged on OpenStreetMap as...", never
+// inferred from cuisine or guessed. A place with no tags here may still
+// genuinely offer these options; absence isn't a negative signal.
+export const DIET_TAGS = ["halal", "kosher", "vegan", "vegetarian", "gluten_free", "lactose_free"] as const;
+export type DietTag = (typeof DIET_TAGS)[number];
+
 export type PlaceSummary = {
   placeId: string;
   name: string;
@@ -48,6 +55,7 @@ export type PlaceSummary = {
   lng: number;
   primaryType: string | null;
   photoUrl: string | null;
+  dietTags: DietTag[];
 };
 
 // Reads the basic place details a link already carried in its query string
@@ -77,6 +85,16 @@ type OverpassElement = {
   tags?: Record<string, string>;
 };
 
+// OSM marks these "diet:halal=yes" / "=only" / "=limited" — any value other
+// than "no"/"" counts as "tagged as offering this", which is the only claim
+// we make (not "every dish" or "verified").
+function dietTagsFromTags(tags: Record<string, string> = {}): DietTag[] {
+  return DIET_TAGS.filter((diet) => {
+    const value = tags[`diet:${diet}`];
+    return value !== undefined && value !== "no" && value !== "";
+  });
+}
+
 function addressFromTags(tags: Record<string, string> = {}) {
   const parts = [
     [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" "),
@@ -100,6 +118,7 @@ function normalize(el: OverpassElement): PlaceSummary | null {
     lng,
     primaryType: tags.cuisine ?? tags.amenity ?? null,
     photoUrl: null,
+    dietTags: dietTagsFromTags(tags),
   };
 }
 

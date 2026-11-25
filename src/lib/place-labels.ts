@@ -70,6 +70,22 @@ export function placeLabelText(raw: string | null | undefined, max = 2): string 
   return placeLabels(raw, max).join(" · ");
 }
 
+const DIET_TAG_LABELS: Record<string, string> = {
+  halal: "Halal",
+  kosher: "Kosher",
+  vegan: "Vegan",
+  vegetarian: "Vegetarian",
+  gluten_free: "Gluten-free options",
+  lactose_free: "Lactose-free friendly",
+};
+
+// Display labels for restaurants.dietTags — sourced only from OpenStreetMap's
+// own diet:* tags (see DIET_TAGS in lib/places.ts), never guessed.
+export function dietTagLabels(tags: string[] | null | undefined): string[] {
+  if (!tags) return [];
+  return tags.map((t) => DIET_TAG_LABELS[t] ?? titleCase(t));
+}
+
 export function formatDistance(km: number): string {
   if (km < 1) return `${Math.max(1, Math.round(km * 1000))} m`;
   return `${km.toFixed(km < 10 ? 1 : 0)} km`;
