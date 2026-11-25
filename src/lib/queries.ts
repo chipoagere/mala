@@ -20,14 +20,13 @@ import {
   minuteLikes,
 } from "@/db/schema";
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { getPlaceDetails, searchRestaurantsNearby, OverpassUnavailableError, type PlaceSummary, type DietTag } from "@/lib/places";
+import { getPlaceDetails, searchRestaurantsNearby, PlacesProviderUnavailableError, type PlaceSummary, type DietTag } from "@/lib/places";
 import { haversineKm } from "@/lib/geo";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-// Cached aggressively — Overpass's public instance is shared infrastructure
-// that rate-limits under load, and a place's restaurant list barely changes
-// hour to hour, so a stale-for-a-day cache is a better trade than hammering
-// it as usage grows.
+// Cached aggressively — a place's restaurant list barely changes hour to
+// hour, so a stale-for-a-day cache is a better trade than re-querying the
+// places provider as usage grows.
 const SEARCH_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MIN_GRID_DEGREES = 0.02; // ~2.2km — finest cell, used for close-in (high zoom) searches
 
@@ -70,11 +69,11 @@ export async function searchRestaurantsNearbyCached({
   try {
     places = await searchRestaurantsNearby({ lat, lng, radiusM: quantizeRadius(radiusM) });
   } catch (err) {
-    if (err instanceof OverpassUnavailableError && cached) {
+    if (err instanceof PlacesProviderUnavailableError && cached) {
       // Busy right now, but we have something (possibly stale) to show.
       return { places: cached.places as PlaceSummary[], busy: false };
     }
-    if (err instanceof OverpassUnavailableError) {
+    if (err instanceof PlacesProviderUnavailableError) {
       return { places: [], busy: true };
     }
     throw err;
@@ -86,18 +85,18 @@ export async function searchRestaurantsNearbyCached({
       .values({ gridKey, places, fetchedAt: new Date() })
       .onConflictDoUpdate({ target: placeSearchCache.gridKey, set: { places, fetchedAt: new Date() } });
   } else if (cached) {
-    // Overpass came back genuinely empty this time — still better to serve
-    // the stale cache than flip-flop a place in and out of view.
+    // The provider came back genuinely empty this time — still better to
+    // serve the stale cache than flip-flop a place in and out of view.
     return { places: cached.places as PlaceSummary[], busy: false };
   }
   return { places, busy: false };
 }
 
 // Restaurants we already know about (posted to, or previously viewed) within
-// a bounding box around a point. Merged into the live Overpass results so a
+// a bounding box around a point. Merged into the live provider results so a
 // restaurant someone already posted to never silently drops off the map —
-// e.g. because Overpass is rate-limited, the search cache cell is stale, or
-// the live query's result cap excluded it this time.
+// e.g. because the places provider is rate-limited, the search cache cell is
+// stale, or the live query's result cap excluded it this time.
 async function getKnownRestaurantsNear(lat: number, lng: number, radiusM: number): Promise<PlaceSummary[]> {
   const db = getDb();
   const degreeSpan = radiusM / 111_000; // ~111km per degree of latitude
@@ -127,7 +126,7 @@ export type PlaceWithPostInfo = PlaceSummary & { postCount: number; latestPhoto:
 // looks up, for a batch of already-known placeIds, how many posts each has
 // and the most recent post's first photo. Only placeIds matching a row we
 // already have (i.e. someone's posted or viewed it before) can have posts,
-// so places Overpass returned that we've never touched get zero/none back.
+// so places the provider returned that we've never touched get zero/none back.
 async function attachPostInfo(places: PlaceSummary[]): Promise<PlaceWithPostInfo[]> {
   if (places.length === 0) return [];
   const db = getDb();
@@ -259,8 +258,8 @@ async function dedupeRestaurant(row: typeof restaurants.$inferSelect) {
 export async function getOrCreateRestaurant(
   placeId: string,
   // Basic details the caller already has (e.g. from the search result whose
-  // marker/row was clicked), used to create the row when Overpass is slow or
-  // unreachable for this single place — otherwise a never-before-posted
+  // marker/row was clicked), used to create the row when the places provider
+  // is slow or unreachable for this single place — otherwise a never-before-posted
   // restaurant 404s on a flaky lookup even though we had everything we
   // needed to show it.
   fallback?: Pick<PlaceSummary, "name" | "address" | "lat" | "lng"> & Partial<Pick<PlaceSummary, "primaryType" | "photoUrl">>,
@@ -307,7 +306,9 @@ export async function getOrCreateRestaurant(
         lng: details.lng,
         primaryType: details.primaryType,
         photoUrl: details.photoUrl,
-        dietTags: details.dietTags,
+        // Don't let a provider with no diet-tag data (e.g. Foursquare) wipe
+        // out diet tags this row already had from an earlier sync (e.g. OSM).
+        dietTags: details.dietTags.length > 0 ? details.dietTags : (existing.dietTags as string[] | null) ?? [],
         lastSyncedAt: new Date(),
         updatedAt: new Date(),
       })

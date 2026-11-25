@@ -189,8 +189,8 @@ export const rateLimits = pgTable("rate_limits", {
   windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Caches nearby-search results from the (slow, public) OSM Overpass API by a
-// rounded lat/lng grid cell, so most map pans hit Postgres instead of Overpass.
+// Caches nearby-search results from the Foursquare Places API by a rounded
+// lat/lng grid cell, so most map pans hit Postgres instead of the API.
 export const placeSearchCache = pgTable("place_search_cache", {
   gridKey: text("grid_key").primaryKey(),
   places: jsonb("places").notNull(),

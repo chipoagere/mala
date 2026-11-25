@@ -18,7 +18,7 @@ type Place = {
 };
 
 // Below this zoom, the viewport covers too much ground for a restaurant
-// search to mean anything (and would ask Overpass for a huge area) — the
+// search to mean anything (and would ask the places provider for a huge area) — the
 // user needs to zoom in to roughly street/neighborhood level first.
 const MIN_PIN_ZOOM = 13;
 const MOVE_DEBOUNCE_MS = 600;
