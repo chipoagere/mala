@@ -8,7 +8,7 @@ export function MinutesFeed({ minutes, viewerId }: { minutes: Minute[]; viewerId
     <div className="relative flex-1">
       <Link
         href="/minutes/new"
-        className="fixed z-20 bottom-20 right-4 w-12 h-12 rounded-full flex items-center justify-center text-white text-2xl font-semibold shadow-lg"
+        className="fixed z-20 bottom-20 left-1/2 -translate-x-1/2 w-12 h-12 rounded-full flex items-center justify-center text-white text-2xl font-semibold shadow-lg"
         style={{ background: "#f4692b" }}
         aria-label="Post a Minute"
       >
