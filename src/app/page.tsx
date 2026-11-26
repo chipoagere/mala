@@ -26,7 +26,7 @@ const STEPS = [
 
 const MARQUEE_TOP = [
   { src: "/landing/carousel-burgers.jpg", alt: "Friends sharing burgers and drinks outside" },
-  { src: "/landing/hero-dinner.jpg", alt: "Candlelit dinner spread with friends" },
+  { src: "/landing/hero-dinner.jpg", alt: "Friends laughing over pizza and shared plates" },
   { src: "/landing/carousel-mezze.jpg", alt: "A table of mezze, hummus, and shared plates" },
   { src: "/landing/carousel-sportsbar.jpg", alt: "Friends high-fiving over wings at a sports bar" },
 ];
@@ -92,7 +92,7 @@ export default async function SplashPage() {
           <div className="absolute inset-0 rounded-[2rem] overflow-hidden -rotate-3 border-4 border-white shadow-xl">
             <Image
               src="/landing/hero-dinner.jpg"
-              alt="Friends sharing a candlelit dinner spread"
+              alt="Friends laughing over pizza and shared plates"
               fill
               sizes="(min-width: 640px) 288px, 224px"
               className="object-cover"
