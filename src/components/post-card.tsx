@@ -23,6 +23,7 @@ type Post = {
   user: { name: string; username: string; image?: string | null };
   restaurant?: { id: string; name: string; placeId: string };
   tags?: { name: string; username: string }[];
+  credit?: { photographer: string; photographerUrl: string; source: string } | null;
 };
 
 type Engagement = { likeCount: number; commentCount: number; liked: boolean };
@@ -191,6 +192,17 @@ export function PostCard({
             <img key={i} src={src} alt="" className="w-full aspect-square object-cover snap-center shrink-0" draggable={false} />
           ))}
           <BurstHeart show={burst} />
+          {post.credit && (
+            <a
+              href={post.credit.photographerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="absolute bottom-1.5 right-2 text-[10px] text-white/90 bg-dark/40 rounded-full px-2 py-0.5 backdrop-blur-sm hover:bg-dark/60"
+            >
+              Photo: {post.credit.photographer} / {post.credit.source}
+            </a>
+          )}
         </div>
       )}
 

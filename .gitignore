@@ -13,6 +13,10 @@
 # testing
 /coverage
 
+# demo seed: cached Pexels API responses + downloaded media, so re-running
+# scripts/seed-demo.ts doesn't re-hit the API or re-download files
+/.seed-cache
+
 # next.js
 /.next/
 /out/

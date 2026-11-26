@@ -43,6 +43,11 @@ export type ReportTargetType = (typeof reportTargetTypeEnum)[number];
 export const reportStatusEnum = ["pending", "resolved", "dismissed"] as const;
 export type ReportStatus = (typeof reportStatusEnum)[number];
 
+// Attribution for stock media pulled in by scripts/seed-demo.ts (currently
+// always Pexels). Null for every real user upload — only demo content ever
+// sets this, and the post/minute detail views show it as a small credit line.
+export type MediaCredit = { photographer: string; photographerUrl: string; source: "Pexels" | "Openverse" };
+
 export const users = pgTable(
   "users",
   {
@@ -57,6 +62,10 @@ export const users = pgTable(
     onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
     isPrivate: boolean("is_private").notNull().default(false),
     isAdmin: boolean("is_admin").notNull().default(false),
+    // Flags an account created by scripts/seed-demo.ts for a product demo
+    // recording — never set by any user-facing flow. Lets
+    // scripts/seed-demo-remove.ts find and fully delete everything it made.
+    isDemo: boolean("is_demo").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -118,6 +127,9 @@ export const posts = pgTable(
     dishName: text("dish_name"),
     rating: integer("rating").notNull(),
     photos: jsonb("photos").$type<string[]>().notNull().default([]),
+    // Set only by scripts/seed-demo.ts, for a photo it pulled from Pexels —
+    // see MediaCredit above.
+    credit: jsonb("credit").$type<MediaCredit | null>(),
 
     // Hook for later paid-promotion feature.
     promoted: boolean("promoted").notNull().default(false),
@@ -417,6 +429,9 @@ export const minutes = pgTable(
     // lib/minutes.ts) — used only to rank "more like this" in the for-you
     // feed, never shown as a claim about the place itself.
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    // Set only by scripts/seed-demo.ts, for a video it pulled from Pexels —
+    // see MediaCredit above.
+    credit: jsonb("credit").$type<MediaCredit | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
