@@ -817,6 +817,36 @@ export async function getLiveAdminStats() {
   };
 }
 
+// Admin-only directory of every account — users is publicly readable
+// (select-all RLS policy) so a plain getDb() read is fine here, same as the
+// rest of this file's non-admin-scoped queries.
+export async function getAllUsersForAdmin({
+  query,
+  page = 1,
+  pageSize = 50,
+}: { query?: string; page?: number; pageSize?: number } = {}) {
+  const db = getDb();
+  const trimmed = query?.trim();
+  const where = trimmed
+    ? or(ilike(users.name, `%${trimmed}%`), ilike(users.username, `%${trimmed}%`), ilike(users.email, `%${trimmed}%`))
+    : undefined;
+
+  const [rows, [countRow]] = await Promise.all([
+    db.query.users.findMany({
+      where,
+      orderBy: desc(users.createdAt),
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
+    }),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(users)
+      .where(where ?? sql`true`),
+  ]);
+
+  return { users: rows, total: Number(countRow?.count ?? 0), page, pageSize };
+}
+
 export async function getPendingReports(adminId: string) {
   return withUserContext(adminId, (tx) =>
     tx.query.reports.findMany({

@@ -15,9 +15,14 @@ export default async function AdminReportsPage() {
     <main className="flex-1 flex flex-col max-w-2xl mx-auto w-full px-4 py-8">
       <div className="flex items-center justify-between mb-1">
         <h1 className="text-xl font-semibold">Reports</h1>
-        <Link href="/admin/analytics" className="text-sm underline text-muted">
-          Analytics
-        </Link>
+        <div className="flex items-center gap-4 text-sm">
+          <Link href="/admin/users" className="underline text-muted">
+            Users
+          </Link>
+          <Link href="/admin/analytics" className="underline text-muted">
+            Analytics
+          </Link>
+        </div>
       </div>
       <p className="text-sm text-muted mb-6">Review user/post/comment reports and place suggestions.</p>
 
