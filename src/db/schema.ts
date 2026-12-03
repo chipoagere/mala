@@ -62,6 +62,8 @@ export const users = pgTable(
     onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
     isPrivate: boolean("is_private").notNull().default(false),
     isAdmin: boolean("is_admin").notNull().default(false),
+    // Auto-granted at signup to @africau.edu emails — the founding cohort.
+    isVerifiedFounder: boolean("is_verified_founder").notNull().default(false),
     // Flags an account created by scripts/seed-demo.ts for a product demo
     // recording — never set by any user-facing flow. Lets
     // scripts/seed-demo-remove.ts find and fully delete everything it made.

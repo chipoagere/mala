@@ -885,7 +885,13 @@ export async function getMinutesForYou(viewerId: string | null, limit = 15) {
       thumbnailUrl: m.thumbnailUrl,
       caption: m.caption,
       createdAt: m.createdAt,
-      user: { id: m.user.id, name: m.user.name, username: m.user.username, image: m.user.image },
+      user: {
+        id: m.user.id,
+        name: m.user.name,
+        username: m.user.username,
+        image: m.user.image,
+        isVerifiedFounder: m.user.isVerifiedFounder,
+      },
       restaurant: m.restaurant ? { id: m.restaurant.id, name: m.restaurant.name, placeId: m.restaurant.placeId } : null,
       engagement: engagement.get(m.id) ?? { likeCount: 0, liked: false },
     }));

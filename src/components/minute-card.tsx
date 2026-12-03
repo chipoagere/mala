@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { UserAvatar } from "@/components/user-row";
+import { UserAvatar, VerifiedFounderBadge } from "@/components/user-row";
 import { likeMinute, unlikeMinute } from "@/lib/actions/minute-actions";
 
 export type Minute = {
@@ -10,7 +10,7 @@ export type Minute = {
   videoUrl: string;
   thumbnailUrl: string | null;
   caption: string | null;
-  user: { id: string; name: string; username: string; image?: string | null };
+  user: { id: string; name: string; username: string; image?: string | null; isVerifiedFounder?: boolean | null };
   restaurant: { id: string; name: string; placeId: string } | null;
   engagement: { likeCount: number; liked: boolean };
 };
@@ -124,6 +124,7 @@ export function MinuteCard({ minute, viewerId }: { minute: Minute; viewerId?: st
           <Link href={`/u/${minute.user.username}`} className="flex items-center gap-2 mb-1.5">
             <UserAvatar user={minute.user} size={30} />
             <span className="font-semibold text-sm">{minute.user.name}</span>
+            {minute.user.isVerifiedFounder && <VerifiedFounderBadge className="text-white" />}
           </Link>
           {minute.restaurant && (
             <Link href={`/restaurant/${minute.restaurant.placeId}`} className="text-xs underline block truncate">

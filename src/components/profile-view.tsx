@@ -7,7 +7,7 @@ import { ProfileEditForm } from "@/components/profile-edit-form";
 import { FollowButton } from "@/components/follow-button";
 import { Button, LinkButton } from "@/components/ui/button";
 import { AppHeader } from "@/components/nav/app-header";
-import { UserAvatar } from "@/components/user-row";
+import { UserAvatar, VerifiedFounderBadge } from "@/components/user-row";
 import { BlockButton } from "@/components/block-button";
 import { ReportButton } from "@/components/report-button";
 
@@ -74,7 +74,10 @@ export function ProfileView({
           </div>
         </div>
 
-        <h1 className="font-semibold text-sm mt-3">{user.name}</h1>
+        <h1 className="font-semibold text-sm mt-3 flex items-center gap-1.5">
+          {user.name}
+          {user.isVerifiedFounder && <VerifiedFounderBadge />}
+        </h1>
         {user.bio && <p className="text-sm text-muted mt-0.5">{user.bio}</p>}
 
         {streak.currentWeeks > 0 && (

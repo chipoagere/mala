@@ -62,8 +62,12 @@ export async function signUp(formData: FormData) {
 
   const passwordHash = await bcrypt.hash(password, 10);
   const username = await uniqueUsername(db, slugify(name));
+  const isVerifiedFounder = email.endsWith("@africau.edu");
 
-  const [created] = await db.insert(users).values({ name, email, passwordHash, username, ageConfirmed: true }).returning();
+  const [created] = await db
+    .insert(users)
+    .values({ name, email, passwordHash, username, ageConfirmed: true, isVerifiedFounder })
+    .returning();
   trackEvent("signup", created.id);
 
   await authSignIn("credentials", { email, password, redirectTo: callbackUrl });

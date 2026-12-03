@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { RatingFace } from "@/components/mala-rating-faces";
 import { DeletePostButton } from "@/app/(app)/restaurant/[placeId]/delete-post-button";
-import { UserAvatar } from "@/components/user-row";
+import { UserAvatar, VerifiedFounderBadge } from "@/components/user-row";
 import { ShareButton } from "@/components/share-button";
 import { ReportButton } from "@/components/report-button";
 import { likePost, unlikePost, addComment, fetchComments, toggleSaveRestaurant } from "@/lib/actions/engagement-actions";
@@ -20,7 +20,7 @@ type Post = {
   caption: string | null;
   photos: string[];
   createdAt?: string | Date;
-  user: { name: string; username: string; image?: string | null };
+  user: { name: string; username: string; image?: string | null; isVerifiedFounder?: boolean | null };
   restaurant?: { id: string; name: string; placeId: string };
   tags?: { name: string; username: string }[];
   credit?: { photographer: string; photographerUrl: string; source: string } | null;
@@ -165,8 +165,9 @@ export function PostCard({
       <div className="flex items-center gap-2.5 px-3 py-2.5">
         <UserAvatar user={post.user} size={36} />
         <div className="flex-1 min-w-0 leading-tight">
-          <Link href={`/u/${post.user.username}`} className="font-semibold text-sm block truncate">
-            {post.user.name}
+          <Link href={`/u/${post.user.username}`} className="font-semibold text-sm flex items-center gap-1 truncate">
+            <span className="truncate">{post.user.name}</span>
+            {post.user.isVerifiedFounder && <VerifiedFounderBadge />}
           </Link>
           {showRestaurant && post.restaurant && (
             <Link href={`/restaurant/${post.restaurant.placeId}`} className="text-xs text-muted hover:underline block truncate">
