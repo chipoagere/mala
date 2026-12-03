@@ -16,6 +16,9 @@ export default async function AdminReportsPage() {
       <div className="flex items-center justify-between mb-1">
         <h1 className="text-xl font-semibold">Reports</h1>
         <div className="flex items-center gap-4 text-sm">
+          <Link href="/admin/restaurants" className="underline text-muted">
+            Restaurants
+          </Link>
           <Link href="/admin/users" className="underline text-muted">
             Users
           </Link>

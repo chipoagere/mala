@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import {
   getOrCreateRestaurant,
   getPostsForRestaurant,
@@ -9,16 +10,28 @@ import {
   getTagsForPosts,
   isRestaurantSaved,
 } from "@/lib/queries";
+import { recordRestaurantEvent } from "@/lib/restaurant-business";
+import { buildClaimHref } from "@/lib/restaurant-link";
 import { LinkButton } from "@/components/ui/button";
 import { PostCard } from "@/components/post-card";
 import { auth } from "@/lib/auth";
 import { restaurantFallbackFromSearchParams } from "@/lib/places";
-import { placeLabelText, dietTagLabels } from "@/lib/place-labels";
+import { placeLabelText, dietTagLabels, DIET_TAG_LABELS } from "@/lib/place-labels";
 import { SuggestPlaceForm } from "@/components/suggest-place-form";
 import { SaveRestaurantButton } from "@/components/save-restaurant-button";
 import { UserAvatar } from "@/components/user-row";
 import { ShareButton } from "@/components/share-button";
 import Link from "next/link";
+
+const HOUR_DAY_LABELS: [string, string][] = [
+  ["mon", "Mon"],
+  ["tue", "Tue"],
+  ["wed", "Wed"],
+  ["thu", "Thu"],
+  ["fri", "Fri"],
+  ["sat", "Sat"],
+  ["sun", "Sun"],
+];
 
 export default async function RestaurantPage({
   params,
@@ -31,8 +44,12 @@ export default async function RestaurantPage({
   const restaurant = await getOrCreateRestaurant(placeId, restaurantFallbackFromSearchParams(await searchParams));
   if (!restaurant) notFound();
 
+  after(() => recordRestaurantEvent(restaurant.id, "profile_view"));
+
   const session = await auth();
   const viewerId = session?.user?.id;
+  const isOwner = viewerId && restaurant.ownerId === viewerId;
+  const isFeatured = restaurant.featured && restaurant.featuredUntil && new Date(restaurant.featuredUntil) > new Date();
 
   const [postsForRestaurant, mergedIds] = await Promise.all([
     getPostsForRestaurant(restaurant.id, viewerId),
@@ -74,6 +91,9 @@ export default async function RestaurantPage({
         <p className="text-sm text-muted">{restaurant.address}</p>
 
         <div className="flex items-center gap-2 mt-2 flex-wrap">
+          {isFeatured && (
+            <span className="pill inline-block bg-dark text-white text-xs font-semibold px-3 py-1">Featured</span>
+          )}
           {placeLabelText(restaurant.primaryType) && (
             <span className="pill inline-block bg-cream text-xs font-semibold px-3 py-1">
               {placeLabelText(restaurant.primaryType)}
@@ -103,6 +123,61 @@ export default async function RestaurantPage({
           <p className="text-[11px] text-muted mt-1">As tagged on OpenStreetMap — always worth confirming with the restaurant.</p>
         )}
 
+        {restaurant.ownerDescription && <p className="text-sm mt-3">{restaurant.ownerDescription}</p>}
+
+        {restaurant.ownerDietTags.length > 0 && (
+          <div className="flex items-center gap-2 mt-2 flex-wrap">
+            {restaurant.ownerDietTags.map((tag) => (
+              <span key={tag} className="pill inline-block bg-cream text-xs font-semibold px-3 py-1">
+                {DIET_TAG_LABELS[tag] ?? tag}
+              </span>
+            ))}
+          </div>
+        )}
+        {restaurant.ownerDietTags.length > 0 && (
+          <p className="text-[11px] text-muted mt-1">Confirmed by the restaurant.</p>
+        )}
+
+        {restaurant.ownerHours && Object.keys(restaurant.ownerHours).length > 0 && (
+          <div className="mt-3 text-xs text-muted flex flex-col gap-0.5">
+            {HOUR_DAY_LABELS.filter(([key]) => restaurant.ownerHours?.[key]).map(([key, label]) => (
+              <div key={key} className="flex justify-between max-w-[200px]">
+                <span>{label}</span>
+                <span>{restaurant.ownerHours![key]}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {(restaurant.ownerMenuUrl || restaurant.ownerWhatsapp) && (
+          <div className="flex items-center gap-3 mt-2 text-xs">
+            {restaurant.ownerMenuUrl && (
+              <a href={restaurant.ownerMenuUrl} target="_blank" rel="noopener noreferrer" className="underline text-dark">
+                View menu
+              </a>
+            )}
+            {restaurant.ownerWhatsapp && (
+              <a
+                href={`https://wa.me/${restaurant.ownerWhatsapp.replace(/[^0-9]/g, "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline text-dark"
+              >
+                WhatsApp
+              </a>
+            )}
+          </div>
+        )}
+
+        {restaurant.ownerPhotos.length > 0 && (
+          <div className="flex gap-1.5 overflow-x-auto mt-3">
+            {restaurant.ownerPhotos.map((src, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={i} src={src} alt="" className="h-20 w-20 rounded-lg object-cover shrink-0" />
+            ))}
+          </div>
+        )}
+
         {friends.length > 0 && (
           <div className="flex items-center gap-2 mt-3">
             <div className="flex -space-x-2">
@@ -123,8 +198,17 @@ export default async function RestaurantPage({
           {viewerId && <SaveRestaurantButton restaurantId={restaurant.id} placeId={placeId} initialSaved={saved} />}
         </div>
 
-        <div className="mt-3">
+        <div className="mt-3 flex items-center gap-3">
           <SuggestPlaceForm mode="correction" restaurantId={restaurant.id} currentName={restaurant.name} />
+          {isOwner ? (
+            <Link href="/restaurants/dashboard" className="text-xs text-muted underline">
+              Manage your restaurant
+            </Link>
+          ) : (
+            <Link href={buildClaimHref(placeId)} className="text-xs text-muted underline">
+              Own this restaurant? Claim it
+            </Link>
+          )}
         </div>
       </div>
 

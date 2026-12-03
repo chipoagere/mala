@@ -17,6 +17,7 @@ type Place = {
   lat: number;
   lng: number;
   distanceKm?: number;
+  isFeatured?: boolean;
 };
 
 export function NewPostClient() {
@@ -120,7 +121,14 @@ export function NewPostClient() {
               }
               className="flex flex-col items-start px-4 py-3 text-left hover:bg-cream min-w-0 w-full"
             >
-              <span className="font-semibold text-sm truncate w-full">{p.name}</span>
+              <span className="font-semibold text-sm truncate w-full flex items-center gap-1.5">
+                {p.name}
+                {p.isFeatured && (
+                  <span className="shrink-0 pill bg-cream text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5" style={{ color: "#c6342a" }}>
+                    Featured
+                  </span>
+                )}
+              </span>
               <span className="text-xs text-muted truncate w-full">
                 {formatPlaceMeta([
                   p.distanceKm != null ? formatDistance(p.distanceKm) : null,

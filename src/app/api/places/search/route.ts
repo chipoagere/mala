@@ -13,10 +13,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const { places, busy } = await searchRestaurantsNearbyMerged({ lat, lng, radiusM });
-    const withDistance = places
-      .map((p) => ({ ...p, distanceKm: haversineKm({ lat, lng }, { lat: p.lat, lng: p.lng }) }))
-      .sort((a, b) => a.distanceKm - b.distanceKm);
-    return NextResponse.json({ places: withDistance, busy });
+    const withDistance = places.map((p) => ({ ...p, distanceKm: haversineKm({ lat, lng }, { lat: p.lat, lng: p.lng }) }));
+    // Featured places stay pinned first (see applyFeaturedPinning) — sort by
+    // distance only within each group, not across them.
+    const featured = withDistance.filter((p) => p.isFeatured).sort((a, b) => a.distanceKm - b.distanceKm);
+    const rest = withDistance.filter((p) => !p.isFeatured).sort((a, b) => a.distanceKm - b.distanceKm);
+    return NextResponse.json({ places: [...featured, ...rest], busy });
   } catch {
     return NextResponse.json({ places: [], busy: true });
   }

@@ -2,6 +2,7 @@ import "server-only";
 import { getDb } from "@/db";
 import { withUserContext } from "@/db/rls";
 import { getStreak } from "@/lib/streaks";
+import { applyFeaturedPinning } from "@/lib/restaurant-business";
 import {
   restaurants,
   posts,
@@ -122,13 +123,20 @@ async function getKnownRestaurantsNear(lat: number, lng: number, radiusM: number
   }));
 }
 
-export type PlaceWithPostInfo = PlaceSummary & { postCount: number; latestPhoto: string | null };
+export type PlaceWithPostInfo = PlaceSummary & {
+  postCount: number;
+  latestPhoto: string | null;
+  featured: boolean;
+  featuredUntil: string | null;
+};
 
 // Pins on the map show a tiny circular photo once a place has a post — this
 // looks up, for a batch of already-known placeIds, how many posts each has
 // and the most recent post's first photo. Only placeIds matching a row we
 // already have (i.e. someone's posted or viewed it before) can have posts,
 // so places the provider returned that we've never touched get zero/none back.
+// Also attaches Featured status for the map/search pinning in
+// restaurant-business.ts's applyFeaturedPinning.
 async function attachPostInfo(places: PlaceSummary[]): Promise<PlaceWithPostInfo[]> {
   if (places.length === 0) return [];
   const db = getDb();
@@ -136,13 +144,13 @@ async function attachPostInfo(places: PlaceSummary[]): Promise<PlaceWithPostInfo
 
   const restaurantRows = await db.query.restaurants.findMany({
     where: inArray(restaurants.placeId, placeIds),
-    columns: { id: true, placeId: true },
+    columns: { id: true, placeId: true, featured: true, featuredUntil: true },
   });
   if (restaurantRows.length === 0) {
-    return places.map((p) => ({ ...p, postCount: 0, latestPhoto: null }));
+    return places.map((p) => ({ ...p, postCount: 0, latestPhoto: null, featured: false, featuredUntil: null }));
   }
 
-  const idByPlaceId = new Map(restaurantRows.map((r) => [r.placeId, r.id]));
+  const rowByPlaceId = new Map(restaurantRows.map((r) => [r.placeId, r]));
   const restaurantIds = restaurantRows.map((r) => r.id);
 
   const [counts, latest] = await Promise.all([
@@ -162,11 +170,13 @@ async function attachPostInfo(places: PlaceSummary[]): Promise<PlaceWithPostInfo
   const photoByRestaurantId = new Map(latest.map((l) => [l.restaurantId, (l.photos as string[])[0] ?? null]));
 
   return places.map((p) => {
-    const restaurantId = idByPlaceId.get(p.placeId);
+    const row = rowByPlaceId.get(p.placeId);
     return {
       ...p,
-      postCount: restaurantId ? countByRestaurantId.get(restaurantId) ?? 0 : 0,
-      latestPhoto: restaurantId ? photoByRestaurantId.get(restaurantId) ?? null : null,
+      postCount: row ? countByRestaurantId.get(row.id) ?? 0 : 0,
+      latestPhoto: row ? photoByRestaurantId.get(row.id) ?? null : null,
+      featured: row?.featured ?? false,
+      featuredUntil: row?.featuredUntil?.toISOString() ?? null,
     };
   });
 }
@@ -175,7 +185,7 @@ export async function searchRestaurantsNearbyMerged(params: {
   lat: number;
   lng: number;
   radiusM: number;
-}): Promise<{ places: PlaceWithPostInfo[]; busy: boolean }> {
+}): Promise<{ places: (PlaceWithPostInfo & { isFeatured: boolean })[]; busy: boolean }> {
   const [{ places: live, busy }, known] = await Promise.all([
     searchRestaurantsNearbyCached(params),
     getKnownRestaurantsNear(params.lat, params.lng, params.radiusM),
@@ -185,7 +195,8 @@ export async function searchRestaurantsNearbyMerged(params: {
   for (const place of known) {
     if (!byPlaceId.has(place.placeId)) byPlaceId.set(place.placeId, place);
   }
-  const places = await attachPostInfo([...byPlaceId.values()]);
+  const withPostInfo = await attachPostInfo([...byPlaceId.values()]);
+  const places = applyFeaturedPinning(withPostInfo);
   return { places, busy };
 }
 

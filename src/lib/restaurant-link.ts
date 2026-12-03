@@ -18,3 +18,12 @@ export function buildRestaurantHref(
   if (place.primaryType) params.set("type", place.primaryType);
   return `${base}/${place.placeId}${subpath}?${params.toString()}`;
 }
+
+// A restaurant's own shareable claim link — e.g. for a WhatsApp broadcast —
+// so it lands directly on the claim form pre-filled for that place. `src`
+// tracks which outreach channel produced the claim (see restaurant-actions.ts).
+export function buildClaimHref(placeId: string, src?: string) {
+  const params = new URLSearchParams({ r: placeId });
+  if (src) params.set("src", src);
+  return `/restaurants/claim?${params.toString()}`;
+}

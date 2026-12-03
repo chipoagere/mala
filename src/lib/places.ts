@@ -1,4 +1,5 @@
 import "server-only";
+import { DIET_TAGS, type DietTag } from "@/lib/diet-tags";
 
 // Restaurant data via the Foursquare Places API — chosen to replace OSM's
 // Overpass API, whose public instance is shared infrastructure that
@@ -55,8 +56,9 @@ async function foursquareFetch<T>(path: string, params: Record<string, string>):
 // it stays an opt-in signal only ever sourced from actual tagged data, never
 // guessed. (Restaurants synced previously from OSM keep whatever dietTags
 // they already have — see the merge in lib/queries.ts getOrCreateRestaurant.)
-export const DIET_TAGS = ["halal", "kosher", "vegan", "vegetarian", "gluten_free", "lactose_free"] as const;
-export type DietTag = (typeof DIET_TAGS)[number];
+// Re-exported from lib/diet-tags.ts (not server-only) so client components
+// can import the list too.
+export { DIET_TAGS, type DietTag };
 
 export type PlaceSummary = {
   placeId: string;

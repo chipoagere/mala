@@ -25,6 +25,8 @@ function describe(n: Awaited<ReturnType<typeof getNotificationsForUser>>[number]
       return `${actorName} mentioned you${n.post ? ` in a post at ${n.post.restaurant.name}` : ""}.`;
     case "streak_risk":
       return "Your streak is about to break — post somewhere this week to keep it alive.";
+    case "featured_expiring":
+      return "Your restaurant's Featured placement ends in 5 days — renew to stay pinned at the top.";
     default:
       return "New notification.";
   }
@@ -32,6 +34,7 @@ function describe(n: Awaited<ReturnType<typeof getNotificationsForUser>>[number]
 
 function linkFor(n: Awaited<ReturnType<typeof getNotificationsForUser>>[number]) {
   if ((n.type === "follow" || n.type === "follow_request") && n.actor) return `/u/${n.actor.username}`;
+  if (n.type === "featured_expiring") return "/restaurants/dashboard";
   if (n.post) return `/restaurant/${n.post.restaurant.placeId}`;
   return undefined;
 }

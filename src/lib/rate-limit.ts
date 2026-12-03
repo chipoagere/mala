@@ -42,6 +42,7 @@ export const RATE_LIMITS = {
   comment: { limit: 30, windowSeconds: 60 * 60 }, // 30 comments/hour
   follow: { limit: 60, windowSeconds: 60 * 60 }, // 60 follows/hour
   message: { limit: 120, windowSeconds: 60 * 60 }, // 120 DMs/hour
+  restaurantClaim: { limit: 5, windowSeconds: 60 * 60 }, // 5 claims/hour per account
   signup: { limit: 5, windowSeconds: 60 * 60 }, // 5 sign-ups/hour per IP
   signin: { limit: 10, windowSeconds: 15 * 60 }, // 10 attempts/15min per IP+email, slows brute force
 } as const;

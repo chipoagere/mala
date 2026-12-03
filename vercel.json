@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/streak-risk",
       "schedule": "0 9 * * 4"
+    },
+    {
+      "path": "/api/cron/featured-expiry",
+      "schedule": "0 8 * * *"
     }
   ]
 }

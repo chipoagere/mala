@@ -70,7 +70,7 @@ export function placeLabelText(raw: string | null | undefined, max = 2): string 
   return placeLabels(raw, max).join(" · ");
 }
 
-const DIET_TAG_LABELS: Record<string, string> = {
+export const DIET_TAG_LABELS: Record<string, string> = {
   halal: "Halal",
   kosher: "Kosher",
   vegan: "Vegan",

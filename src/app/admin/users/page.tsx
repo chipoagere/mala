@@ -38,6 +38,9 @@ export default async function AdminUsersPage({
       <div className="flex items-center justify-between mb-1">
         <h1 className="text-xl font-semibold">Users</h1>
         <div className="flex items-center gap-4 text-sm">
+          <Link href="/admin/restaurants" className="underline text-muted">
+            Restaurants
+          </Link>
           <Link href="/admin/analytics" className="underline text-muted">
             Analytics
           </Link>

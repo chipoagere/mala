@@ -139,6 +139,9 @@ export const restaurants = pgTable("restaurants", {
   claimStatus: text("claim_status", { enum: claimStatusEnum }).notNull().default("unclaimed"),
   featured: boolean("featured").notNull().default(false),
   featuredUntil: timestamp("featured_until", { withTimezone: true }),
+  // Set when the 5-days-before-expiry reminder notification fires, so the
+  // daily cron (api/cron/featured-expiry) never sends it twice for one period.
+  featuredReminderSentAt: timestamp("featured_reminder_sent_at", { withTimezone: true }),
 
   // Owner-editable "For restaurants" profile fields — all optional, all
   // self-reported by the claimed owner, never inferred. Kept separate from

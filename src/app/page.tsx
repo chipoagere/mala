@@ -190,6 +190,9 @@ export default async function SplashPage() {
         >
           <p>&copy; {new Date().getFullYear()} Mala. All rights reserved.</p>
           <div className="flex items-center gap-4">
+            <Link href="/restaurants" className="underline">
+              For restaurants
+            </Link>
             <Link href="/legal" className="underline">
               Legal
             </Link>
