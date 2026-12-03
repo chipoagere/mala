@@ -5,6 +5,7 @@ import { RestaurantMap } from "@/components/map";
 import { DEFAULT_CENTER } from "@/lib/geo";
 import { ProfileEditForm } from "@/components/profile-edit-form";
 import { FollowButton } from "@/components/follow-button";
+import { MessageButton } from "@/components/message-button";
 import { Button, LinkButton } from "@/components/ui/button";
 import { AppHeader } from "@/components/nav/app-header";
 import { UserAvatar, VerifiedFounderBadge } from "@/components/user-row";
@@ -103,12 +104,15 @@ export function ProfileView({
               )}
             </>
           ) : (
-            <FollowButton
-              targetUserId={user.id}
-              targetUsername={user.username}
-              initialFollowing={!!isFollowing}
-              initialPending={!!isPending}
-            />
+            <>
+              <FollowButton
+                targetUserId={user.id}
+                targetUsername={user.username}
+                initialFollowing={!!isFollowing}
+                initialPending={!!isPending}
+              />
+              <MessageButton targetUserId={user.id} />
+            </>
           )}
         </div>
 

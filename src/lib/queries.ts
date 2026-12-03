@@ -18,6 +18,8 @@ import {
   placeSuggestions,
   minutes,
   minuteLikes,
+  conversations,
+  messages,
 } from "@/db/schema";
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { getPlaceDetails, searchRestaurantsNearby, PlacesProviderUnavailableError, type PlaceSummary, type DietTag } from "@/lib/places";
@@ -934,4 +936,80 @@ export async function getMinutesForYou(viewerId: string | null, limit = 15) {
       restaurant: m.restaurant ? { id: m.restaurant.id, name: m.restaurant.name, placeId: m.restaurant.placeId } : null,
       engagement: engagement.get(m.id) ?? { likeCount: 0, liked: false },
     }));
+}
+
+// conversations/messages are participant-only (see their RLS policies), so
+// every read here goes through withUserContext rather than plain getDb().
+export async function getConversationsForUser(userId: string) {
+  return withUserContext(userId, async (tx) => {
+    const rows = await tx.query.conversations.findMany({
+      where: or(eq(conversations.user1Id, userId), eq(conversations.user2Id, userId)),
+      orderBy: desc(conversations.lastMessageAt),
+      with: {
+        user1: true,
+        user2: true,
+        messages: { orderBy: desc(messages.createdAt), limit: 1 },
+      },
+    });
+
+    return Promise.all(
+      rows.map(async (c) => {
+        const other = c.user1Id === userId ? c.user2 : c.user1;
+        const [unread] = await tx
+          .select({ count: sql<number>`count(*)` })
+          .from(messages)
+          .where(and(eq(messages.conversationId, c.id), ne(messages.senderId, userId), isNull(messages.readAt)));
+        return {
+          id: c.id,
+          otherUser: { id: other.id, name: other.name, username: other.username, image: other.image },
+          lastMessage: c.messages[0] ? { body: c.messages[0].body, createdAt: c.messages[0].createdAt.toISOString() } : null,
+          lastMessageAt: c.lastMessageAt.toISOString(),
+          unreadCount: Number(unread?.count ?? 0),
+        };
+      }),
+    );
+  });
+}
+
+export async function getMessagesForConversation(conversationId: string, userId: string) {
+  return withUserContext(userId, async (tx) => {
+    const conversation = await tx.query.conversations.findFirst({
+      where: eq(conversations.id, conversationId),
+      with: { user1: true, user2: true },
+    });
+    if (!conversation || (conversation.user1Id !== userId && conversation.user2Id !== userId)) return null;
+
+    const rows = await tx.query.messages.findMany({
+      where: eq(messages.conversationId, conversationId),
+      orderBy: (m, { asc }) => asc(m.createdAt),
+    });
+
+    const otherUser = conversation.user1Id === userId ? conversation.user2 : conversation.user1;
+    return {
+      otherUser: { id: otherUser.id, name: otherUser.name, username: otherUser.username, image: otherUser.image },
+      messages: rows.map((m) => ({
+        id: m.id,
+        body: m.body,
+        senderId: m.senderId,
+        createdAt: m.createdAt.toISOString(),
+      })),
+    };
+  });
+}
+
+export async function getUnreadMessageCount(userId: string) {
+  return withUserContext(userId, async (tx) => {
+    const [row] = await tx
+      .select({ count: sql<number>`count(*)` })
+      .from(messages)
+      .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+      .where(
+        and(
+          or(eq(conversations.user1Id, userId), eq(conversations.user2Id, userId)),
+          ne(messages.senderId, userId),
+          isNull(messages.readAt),
+        ),
+      );
+    return Number(row?.count ?? 0);
+  });
 }

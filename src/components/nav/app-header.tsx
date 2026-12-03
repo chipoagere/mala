@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { auth } from "@/lib/auth";
-import { getUnreadNotificationCount } from "@/lib/queries";
+import { getUnreadNotificationCount, getUnreadMessageCount } from "@/lib/queries";
 
 export async function AppHeader({ title }: { title?: string }) {
   const session = await auth();
-  const unread = session?.user?.id ? await getUnreadNotificationCount(session.user.id) : 0;
+  const [unread, unreadMessages] = session?.user?.id
+    ? await Promise.all([getUnreadNotificationCount(session.user.id), getUnreadMessageCount(session.user.id)])
+    : [0, 0];
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-dark/10 px-4 py-3 flex items-center justify-between">
@@ -17,6 +19,19 @@ export async function AppHeader({ title }: { title?: string }) {
             <path d="m20 20-3.5-3.5" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
           </svg>
         </Link>
+        {session?.user && (
+          <Link href="/messages" aria-label="Messages" className="relative p-1 -m-1 text-dark">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="4" width="18" height="13" rx="3" stroke="currentColor" strokeWidth={1.8} />
+              <path d="M8 17v4l5-4Z" fill="currentColor" stroke="none" />
+            </svg>
+            {unreadMessages > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-dark text-white text-[9px] font-bold flex items-center justify-center">
+                {unreadMessages > 9 ? "9+" : unreadMessages}
+              </span>
+            )}
+          </Link>
+        )}
         {session?.user && (
           <Link href="/notifications" aria-label="Notifications" className="relative p-1 -m-1 text-dark">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">

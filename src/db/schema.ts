@@ -535,3 +535,82 @@ export const reportsRelations = relations(reports, ({ one }) => ({
   reportedPost: one(posts, { fields: [reports.reportedPostId], references: [posts.id] }),
   reportedComment: one(comments, { fields: [reports.reportedCommentId], references: [comments.id] }),
 }));
+
+// One row per DM thread between two users. user1Id/user2Id are always
+// stored with the smaller uuid first (see getOrCreateConversation) so the
+// pair is unique regardless of who started it — "a,b" and "b,a" collapse to
+// the same row.
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    user1Id: uuid("user1_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    user2Id: uuid("user2_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("conversations_pair_idx").on(t.user1Id, t.user2Id),
+    pgPolicy("conversations_select_participant", {
+      for: "select",
+      using: sql`${t.user1Id} = ${currentUserId} or ${t.user2Id} = ${currentUserId}`,
+    }),
+    pgPolicy("conversations_insert_participant", {
+      for: "insert",
+      withCheck: sql`${t.user1Id} = ${currentUserId} or ${t.user2Id} = ${currentUserId}`,
+    }),
+    // Only touched to bump lastMessageAt when a participant sends a message.
+    pgPolicy("conversations_update_participant", {
+      for: "update",
+      using: sql`${t.user1Id} = ${currentUserId} or ${t.user2Id} = ${currentUserId}`,
+      withCheck: sql`${t.user1Id} = ${currentUserId} or ${t.user2Id} = ${currentUserId}`,
+    }),
+  ],
+).enableRLS();
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    senderId: uuid("sender_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    pgPolicy("messages_select_participant", {
+      for: "select",
+      using: sql`exists (select 1 from conversations c where c.id = ${t.conversationId} and (c.user1_id = ${currentUserId} or c.user2_id = ${currentUserId}))`,
+    }),
+    pgPolicy("messages_insert_own_as_participant", {
+      for: "insert",
+      withCheck: sql`${t.senderId} = ${currentUserId} and exists (select 1 from conversations c where c.id = ${t.conversationId} and (c.user1_id = ${currentUserId} or c.user2_id = ${currentUserId}))`,
+    }),
+    // Only used to mark the other participant's messages read.
+    pgPolicy("messages_update_participant", {
+      for: "update",
+      using: sql`exists (select 1 from conversations c where c.id = ${t.conversationId} and (c.user1_id = ${currentUserId} or c.user2_id = ${currentUserId}))`,
+      withCheck: sql`exists (select 1 from conversations c where c.id = ${t.conversationId} and (c.user1_id = ${currentUserId} or c.user2_id = ${currentUserId}))`,
+    }),
+  ],
+).enableRLS();
+
+export const conversationsRelations = relations(conversations, ({ one, many }) => ({
+  user1: one(users, { fields: [conversations.user1Id], references: [users.id] }),
+  user2: one(users, { fields: [conversations.user2Id], references: [users.id] }),
+  messages: many(messages),
+}));
+
+export const messagesRelations = relations(messages, ({ one }) => ({
+  conversation: one(conversations, { fields: [messages.conversationId], references: [conversations.id] }),
+  sender: one(users, { fields: [messages.senderId], references: [users.id] }),
+}));
