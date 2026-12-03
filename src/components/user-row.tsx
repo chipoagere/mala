@@ -11,7 +11,7 @@ type UserSummary = {
 export function VerifiedFounderBadge({ className = "text-primary" }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 20 20"
+      viewBox="0 0 24 24"
       fill="currentColor"
       className={`inline-block w-3.5 h-3.5 shrink-0 ${className}`}
       aria-label="Verified founding member"
@@ -19,7 +19,7 @@ export function VerifiedFounderBadge({ className = "text-primary" }: { className
       <title>Verified founding member</title>
       <path
         fillRule="evenodd"
-        d="M10 1.5l2.1 1.56 2.57-.3.9 2.44 2.44.9-.3 2.57L19.27 10l-1.56 2.1.3 2.57-2.44.9-.9 2.44-2.57-.3L10 18.5l-2.1-1.56-2.57.3-.9-2.44-2.44-.9.3-2.57L0.73 10l1.56-2.1-.3-2.57 2.44-.9.9-2.44 2.57.3L10 1.5zm-1.2 11.1l4.8-4.8-1.1-1.1-3.7 3.7-1.9-1.9-1.1 1.1 3 3z"
+        d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z"
         clipRule="evenodd"
       />
     </svg>
