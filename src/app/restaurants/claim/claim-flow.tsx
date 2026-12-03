@@ -219,6 +219,14 @@ export function ClaimFlow({
 
       {error && <p className="text-xs font-semibold" style={{ color: "var(--landing-red)" }}>{error}</p>}
 
+      <p className="text-xs" style={{ opacity: 0.6 }}>
+        By submitting, you agree to the{" "}
+        <Link href="/restaurants/terms" className="underline">
+          Restaurant Partner Terms
+        </Link>
+        .
+      </p>
+
       <Button
         type="submit"
         variant="primary"

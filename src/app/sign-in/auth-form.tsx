@@ -40,10 +40,23 @@ export function AuthForm({ mode, callbackUrl }: { mode: "sign-in" | "sign-up"; c
         />
 
         {mode === "sign-up" && (
-          <label className="flex items-start gap-2 text-xs text-muted">
-            <input type="checkbox" name="ageConfirmed" required className="mt-0.5" />
-            I confirm I&apos;m 16 years old or older.
-          </label>
+          <>
+            <label className="flex items-start gap-2 text-xs text-muted">
+              <input type="checkbox" name="ageConfirmed" required className="mt-0.5" />
+              I confirm I&apos;m 16 years old or older.
+            </label>
+            <p className="text-xs text-muted">
+              By creating an account you agree to the{" "}
+              <Link href="/terms" className="underline">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="underline">
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          </>
         )}
 
         {error && <p className="text-xs text-dark font-semibold underline decoration-dark/30">{error}</p>}

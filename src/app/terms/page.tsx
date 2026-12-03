@@ -32,6 +32,15 @@ export default function TermsPage() {
         inaccurate; let us know via &quot;Something wrong with this listing?&quot; on a restaurant page.
       </p>
 
+      <h2 className="font-semibold mt-6 mb-2">Restaurant accounts</h2>
+      <p className="mb-4">
+        Claiming a restaurant and the paid Featured plan are governed by the separate{" "}
+        <Link href="/restaurants/terms" className="underline">
+          Restaurant Partner Terms
+        </Link>
+        , which cover claim verification, billing, and refunds.
+      </p>
+
       <h2 className="font-semibold mt-6 mb-2">Termination</h2>
       <p>You can delete your account at any time from Settings. We may suspend accounts that violate these terms.</p>
     </main>

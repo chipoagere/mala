@@ -14,6 +14,12 @@ export default function LegalPage() {
         <Link href="/terms" className="underline">
           Terms of Service
         </Link>
+        <Link href="/cookies" className="underline">
+          Cookie Policy
+        </Link>
+        <Link href="/restaurants/terms" className="underline">
+          Restaurant Partner Terms
+        </Link>
         <Link href="/contact" className="underline">
           Contact
         </Link>

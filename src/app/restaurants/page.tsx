@@ -113,6 +113,9 @@ export default async function RestaurantsLandingPage() {
             <Link href="/" className="underline">
               Mala for eaters
             </Link>
+            <Link href="/restaurants/terms" className="underline">
+              Partner Terms
+            </Link>
             <Link href="/legal" className="underline">
               Legal
             </Link>

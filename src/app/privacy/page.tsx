@@ -28,6 +28,19 @@ export default function PrivacyPage() {
       <h2 className="font-semibold mt-6 mb-2">Restaurant data</h2>
       <p className="mb-4">Restaurant names, addresses and categories come from OpenStreetMap contributors.</p>
 
+      <h2 className="font-semibold mt-6 mb-2">Restaurant owners</h2>
+      <p className="mb-4">
+        If you claim a restaurant, we also collect your contact name, role, business phone, business
+        email, and optional Instagram handle — used only to verify the claim and reach you about it,
+        visible only to Mala admins, never shown publicly. If you upgrade to Featured, we store the
+        payment reference you submit and whether an admin confirmed it; we never collect or store card
+        or bank account numbers. See the{" "}
+        <Link href="/restaurants/terms" className="underline">
+          Restaurant Partner Terms
+        </Link>{" "}
+        for how claims and payments work.
+      </p>
+
       <h2 className="font-semibold mt-6 mb-2">Sharing</h2>
       <p className="mb-4">
         We don&apos;t sell your data or run ads. Following someone lets them see your posts (unless
@@ -38,6 +51,15 @@ export default function PrivacyPage() {
       <p className="mb-4">
         You can make your account private, block or report anyone, delete any post, download a copy
         of your data, or delete your account entirely — all from Settings.
+      </p>
+
+      <h2 className="font-semibold mt-6 mb-2">Cookies</h2>
+      <p className="mb-4">
+        See the{" "}
+        <Link href="/cookies" className="underline">
+          Cookie Policy
+        </Link>{" "}
+        for the short list of cookies Mala sets.
       </p>
 
       <h2 className="font-semibold mt-6 mb-2">Contact</h2>
