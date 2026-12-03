@@ -68,7 +68,7 @@ export default async function RestaurantsLandingPage() {
               <li>Listing on the Mala map</li>
               <li>Your own restaurant page</li>
               <li>QR table cards that link to your page</li>
-              <li>Students can post about you</li>
+              <li>People can post about you</li>
             </ul>
             <LinkButton href="/restaurants/claim" variant="secondary" className="mt-2">
               Claim for free
