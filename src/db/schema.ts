@@ -31,7 +31,16 @@ export type SuggestionType = (typeof suggestionTypeEnum)[number];
 export const suggestionStatusEnum = ["pending", "reviewed", "dismissed"] as const;
 export type SuggestionStatus = (typeof suggestionStatusEnum)[number];
 
-export const notificationTypeEnum = ["follow", "follow_request", "like", "comment", "tag", "mention", "streak_risk"] as const;
+export const notificationTypeEnum = [
+  "follow",
+  "follow_request",
+  "like",
+  "comment",
+  "tag",
+  "mention",
+  "streak_risk",
+  "featured_expiring",
+] as const;
 export type NotificationType = (typeof notificationTypeEnum)[number];
 
 export const followStatusEnum = ["pending", "accepted"] as const;
@@ -42,6 +51,25 @@ export type ReportTargetType = (typeof reportTargetTypeEnum)[number];
 
 export const reportStatusEnum = ["pending", "resolved", "dismissed"] as const;
 export type ReportStatus = (typeof reportStatusEnum)[number];
+
+export const claimRoleEnum = ["owner", "manager", "staff"] as const;
+export type ClaimRole = (typeof claimRoleEnum)[number];
+
+// Review outcome for a single claim submission — distinct from restaurants.claimStatus
+// (which tracks the restaurant's own unclaimed/pending/claimed state).
+export const claimReviewStatusEnum = ["pending", "approved", "rejected"] as const;
+export type ClaimReviewStatus = (typeof claimReviewStatusEnum)[number];
+
+// Manual only for now (EcoCash/bank transfer, confirmed by an admin) — no
+// card processor wired up.
+export const paymentMethodEnum = ["manual"] as const;
+export type PaymentMethod = (typeof paymentMethodEnum)[number];
+
+export const paymentStatusEnum = ["pending", "confirmed", "rejected"] as const;
+export type PaymentStatus = (typeof paymentStatusEnum)[number];
+
+export const restaurantEventTypeEnum = ["profile_view", "qr_scan"] as const;
+export type RestaurantEventType = (typeof restaurantEventTypeEnum)[number];
 
 // Attribution for stock media pulled in by scripts/seed-demo.ts (currently
 // always Pexels). Null for every real user upload — only demo content ever
@@ -105,11 +133,26 @@ export const restaurants = pgTable("restaurants", {
   // against the canonical row so duplicates never fragment a place's history.
   canonicalId: uuid("canonical_id").references((): AnyPgColumn => restaurants.id, { onDelete: "set null" }),
 
-  // Hooks for later features — cheap to carry now, not acted on yet.
+  // Set once a claim is approved (see restaurant-actions.ts) — the only
+  // account allowed to edit the owner-editable fields below.
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   claimStatus: text("claim_status", { enum: claimStatusEnum }).notNull().default("unclaimed"),
   featured: boolean("featured").notNull().default(false),
   featuredUntil: timestamp("featured_until", { withTimezone: true }),
+
+  // Owner-editable "For restaurants" profile fields — all optional, all
+  // self-reported by the claimed owner, never inferred. Kept separate from
+  // the auto-synced fields above (name/address/dietTags/photoUrl) so a
+  // places-API resync can never clobber what an owner typed in.
+  ownerDescription: text("owner_description"),
+  ownerHours: jsonb("owner_hours").$type<Record<string, string>>(),
+  ownerMenuUrl: text("owner_menu_url"),
+  ownerWhatsapp: text("owner_whatsapp"),
+  // Owner-confirmed diet info, distinct from the OSM-sourced `dietTags`
+  // above — never merged together, so a restaurant page can show "per OSM"
+  // vs "confirmed by the owner" without either silently overwriting the other.
+  ownerDietTags: jsonb("owner_diet_tags").$type<string[]>().notNull().default([]),
+  ownerPhotos: jsonb("owner_photos").$type<string[]>().notNull().default([]),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -482,6 +525,9 @@ export const usersRelations = relations(users, ({ many }) => ({
 export const restaurantsRelations = relations(restaurants, ({ many, one }) => ({
   posts: many(posts),
   canonical: one(restaurants, { fields: [restaurants.canonicalId], references: [restaurants.id] }),
+  owner: one(users, { fields: [restaurants.ownerId], references: [users.id] }),
+  claims: many(restaurantClaims),
+  payments: many(restaurantPayments),
 }));
 
 export const postsRelations = relations(posts, ({ one, many }) => ({
@@ -613,4 +659,103 @@ export const conversationsRelations = relations(conversations, ({ one, many }) =
 export const messagesRelations = relations(messages, ({ one }) => ({
   conversation: one(conversations, { fields: [messages.conversationId], references: [conversations.id] }),
   sender: one(users, { fields: [messages.senderId], references: [users.id] }),
+}));
+
+// "For restaurants" — claim-your-listing submissions. The restaurant row
+// itself already exists (via getOrCreateRestaurant) before a claim is filed;
+// approving one sets restaurants.ownerId/claimStatus (see restaurant-actions.ts).
+export const restaurantClaims = pgTable(
+  "restaurant_claims",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    restaurantId: uuid("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    claimantId: uuid("claimant_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    contactName: text("contact_name").notNull(),
+    role: text("role", { enum: claimRoleEnum }).notNull(),
+    phone: text("phone").notNull(),
+    email: text("email").notNull(),
+    instagram: text("instagram"),
+    status: text("status", { enum: claimReviewStatusEnum }).notNull().default("pending"),
+    // Admin-only note — why it was approved/rejected, or what still needs
+    // manual follow-up (e.g. "second claim on an already-claimed place").
+    note: text("note"),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    // Outreach channel from a ?src= query param on the claim link (see
+    // restaurant-link.ts) — lets the admin dashboard show which WhatsApp
+    // broadcast/channel actually produced a claim.
+    source: text("source"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    pgPolicy("restaurant_claims_select_own_or_admin", {
+      for: "select",
+      using: sql`${t.claimantId} = ${currentUserId} or ${isCurrentUserAdmin}`,
+    }),
+    pgPolicy("restaurant_claims_insert_own", { for: "insert", withCheck: sql`${t.claimantId} = ${currentUserId}` }),
+    pgPolicy("restaurant_claims_update_admin", { for: "update", using: isCurrentUserAdmin, withCheck: isCurrentUserAdmin }),
+  ],
+).enableRLS();
+
+// $20/month Featured, paid manually (EcoCash/bank transfer) and confirmed by
+// an admin — see restaurant-payments-actions.ts. One row per billing period.
+export const restaurantPayments = pgTable(
+  "restaurant_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    restaurantId: uuid("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    submittedBy: uuid("submitted_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    method: text("method", { enum: paymentMethodEnum }).notNull().default("manual"),
+    amountCents: integer("amount_cents").notNull().default(2000),
+    reference: text("reference"),
+    status: text("status", { enum: paymentStatusEnum }).notNull().default("pending"),
+    // Set only once confirmed — the 30-day window this payment covers.
+    periodStart: timestamp("period_start", { withTimezone: true }),
+    periodEnd: timestamp("period_end", { withTimezone: true }),
+    confirmedBy: uuid("confirmed_by").references(() => users.id, { onDelete: "set null" }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    pgPolicy("restaurant_payments_select_owner_or_admin", {
+      for: "select",
+      using: sql`exists (select 1 from restaurants r where r.id = ${t.restaurantId} and r.owner_id = ${currentUserId}) or ${isCurrentUserAdmin}`,
+    }),
+    pgPolicy("restaurant_payments_insert_owner", {
+      for: "insert",
+      withCheck: sql`${t.submittedBy} = ${currentUserId} and exists (select 1 from restaurants r where r.id = ${t.restaurantId} and r.owner_id = ${currentUserId})`,
+    }),
+    pgPolicy("restaurant_payments_update_admin", { for: "update", using: isCurrentUserAdmin, withCheck: isCurrentUserAdmin }),
+  ],
+).enableRLS();
+
+// Profile views and QR scans per restaurant — internal analytics only, no
+// user data captured, same "no RLS needed" reasoning as `events` above.
+export const restaurantEvents = pgTable("restaurant_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  restaurantId: uuid("restaurant_id")
+    .notNull()
+    .references(() => restaurants.id, { onDelete: "cascade" }),
+  type: text("type", { enum: restaurantEventTypeEnum }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const restaurantClaimsRelations = relations(restaurantClaims, ({ one }) => ({
+  restaurant: one(restaurants, { fields: [restaurantClaims.restaurantId], references: [restaurants.id] }),
+  claimant: one(users, { fields: [restaurantClaims.claimantId], references: [users.id] }),
+  reviewer: one(users, { fields: [restaurantClaims.reviewedBy], references: [users.id] }),
+}));
+
+export const restaurantPaymentsRelations = relations(restaurantPayments, ({ one }) => ({
+  restaurant: one(restaurants, { fields: [restaurantPayments.restaurantId], references: [restaurants.id] }),
+  submitter: one(users, { fields: [restaurantPayments.submittedBy], references: [users.id] }),
+  confirmer: one(users, { fields: [restaurantPayments.confirmedBy], references: [users.id] }),
 }));
