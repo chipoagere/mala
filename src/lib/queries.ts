@@ -756,6 +756,45 @@ export async function getAnalyticsSummary() {
   };
 }
 
+// Polled from /admin/analytics every few seconds for a "live" counter feed —
+// kept cheap (count(*) + two small ordered selects) so frequent polling
+// doesn't load the DB.
+export async function getLiveAdminStats() {
+  const db = getDb();
+  const now = Date.now();
+  const since24h = new Date(now - ONE_DAY_MS);
+  const sinceHour = new Date(now - 60 * 60 * 1000);
+
+  const [[userCount], [postCount], [signups24h], [posts24h], [signupsHour], [postsHour], recentSignups, recentPosts] =
+    await Promise.all([
+      db.select({ count: sql<number>`count(*)` }).from(users),
+      db.select({ count: sql<number>`count(*)` }).from(posts),
+      db.select({ count: sql<number>`count(*)` }).from(users).where(gte(users.createdAt, since24h)),
+      db.select({ count: sql<number>`count(*)` }).from(posts).where(gte(posts.createdAt, since24h)),
+      db.select({ count: sql<number>`count(*)` }).from(users).where(gte(users.createdAt, sinceHour)),
+      db.select({ count: sql<number>`count(*)` }).from(posts).where(gte(posts.createdAt, sinceHour)),
+      db.query.users.findMany({ orderBy: desc(users.createdAt), limit: 8 }),
+      db.query.posts.findMany({ orderBy: desc(posts.createdAt), limit: 8, with: { user: true, restaurant: true } }),
+    ]);
+
+  return {
+    totalSignups: Number(userCount?.count ?? 0),
+    totalPosts: Number(postCount?.count ?? 0),
+    signups24h: Number(signups24h?.count ?? 0),
+    posts24h: Number(posts24h?.count ?? 0),
+    signupsLastHour: Number(signupsHour?.count ?? 0),
+    postsLastHour: Number(postsHour?.count ?? 0),
+    recentSignups: recentSignups.map((u) => ({ id: u.id, name: u.name, username: u.username, createdAt: u.createdAt.toISOString() })),
+    recentPosts: recentPosts.map((p) => ({
+      id: p.id,
+      name: p.user.name,
+      username: p.user.username,
+      restaurantName: p.restaurant.name,
+      createdAt: p.createdAt.toISOString(),
+    })),
+  };
+}
+
 export async function getPendingReports(adminId: string) {
   return withUserContext(adminId, (tx) =>
     tx.query.reports.findMany({

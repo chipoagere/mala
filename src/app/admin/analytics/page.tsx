@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireAdminSession } from "@/lib/admin";
-import { getAnalyticsSummary } from "@/lib/queries";
+import { getAnalyticsSummary, getLiveAdminStats } from "@/lib/queries";
+import { LiveStats } from "./live-stats";
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
@@ -16,23 +17,26 @@ export default async function AdminAnalyticsPage() {
   const adminId = await requireAdminSession();
   if (!adminId) notFound();
 
-  const stats = await getAnalyticsSummary();
+  const [stats, liveStats] = await Promise.all([getAnalyticsSummary(), getLiveAdminStats()]);
 
   return (
-    <main className="flex-1 flex flex-col max-w-2xl mx-auto w-full px-4 py-8">
-      <div className="flex items-center justify-between mb-6">
+    <main className="flex-1 flex flex-col max-w-2xl mx-auto w-full px-4 py-8 gap-8">
+      <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Analytics</h1>
         <Link href="/admin/reports" className="text-sm underline text-muted">
           Reports
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Stat label="Total sign-ups" value={stats.totalSignups} />
-        <Stat label="Total posts" value={stats.totalPosts} />
-        <Stat label="Posts per user (avg)" value={stats.postsPerUser.toFixed(1)} />
-        <Stat label="Weekly active users" value={stats.weeklyActiveUsers} />
-        <Stat label="Streaks currently kept" value={stats.streaksKept} />
+      <LiveStats initial={liveStats} />
+
+      <div>
+        <h2 className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">All-time</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <Stat label="Posts per user (avg)" value={stats.postsPerUser.toFixed(1)} />
+          <Stat label="Weekly active users" value={stats.weeklyActiveUsers} />
+          <Stat label="Streaks currently kept" value={stats.streaksKept} />
+        </div>
       </div>
     </main>
   );
