@@ -8,6 +8,7 @@ import { put } from "@vercel/blob";
 import { auth } from "@/lib/auth";
 import { getOrCreateRestaurant } from "@/lib/queries";
 import { notify } from "@/lib/actions/notification-actions";
+import { extractMentionedUsernames } from "@/lib/mentions";
 import { processUploadedImage, MAX_UPLOAD_BYTES } from "@/lib/image";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { trackEvent } from "@/lib/analytics";
@@ -95,6 +96,21 @@ export async function createPost(placeId: string, formData: FormData) {
     if (u.id === userId) continue;
     await notify({ userId: u.id, type: "tag", actorId: userId, postId: post.id });
   }
+
+  if (caption) {
+    const mentionedUsernames = extractMentionedUsernames(caption);
+    const alreadyNotified = new Set([userId, ...taggedUsers.map((u) => u.id)]);
+    if (mentionedUsernames.length > 0) {
+      const db = getDb();
+      const mentionedUsers = await db.query.users.findMany({ where: inArray(users.username, mentionedUsernames) });
+      for (const u of mentionedUsers) {
+        if (alreadyNotified.has(u.id)) continue;
+        alreadyNotified.add(u.id);
+        await notify({ userId: u.id, type: "mention", actorId: userId, postId: post.id });
+      }
+    }
+  }
+
   trackEvent("post_created", userId);
 
   revalidatePath(`/restaurant/${placeId}`);

@@ -31,7 +31,7 @@ export type SuggestionType = (typeof suggestionTypeEnum)[number];
 export const suggestionStatusEnum = ["pending", "reviewed", "dismissed"] as const;
 export type SuggestionStatus = (typeof suggestionStatusEnum)[number];
 
-export const notificationTypeEnum = ["follow", "follow_request", "like", "comment", "tag", "streak_risk"] as const;
+export const notificationTypeEnum = ["follow", "follow_request", "like", "comment", "tag", "mention", "streak_risk"] as const;
 export type NotificationType = (typeof notificationTypeEnum)[number];
 
 export const followStatusEnum = ["pending", "accepted"] as const;

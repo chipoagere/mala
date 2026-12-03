@@ -2,12 +2,13 @@
 
 import { getDb } from "@/db";
 import { withUserContext } from "@/db/rls";
-import { likes, comments, saves, posts } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { likes, comments, saves, posts, users } from "@/db/schema";
+import { and, eq, inArray } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { notify } from "@/lib/actions/notification-actions";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { extractMentionedUsernames } from "@/lib/mentions";
 
 export async function likePost(postId: string) {
   const session = await auth();
@@ -60,6 +61,17 @@ export async function addComment(postId: string, formData: FormData) {
   );
 
   await notify({ userId: post.userId, type: "comment", actorId: session.user.id, postId, commentId: comment.id });
+
+  const mentionedUsernames = extractMentionedUsernames(body);
+  if (mentionedUsernames.length > 0) {
+    const mentionedUsers = await db.query.users.findMany({ where: inArray(users.username, mentionedUsernames) });
+    const alreadyNotified = new Set([session.user.id, post.userId]);
+    for (const u of mentionedUsers) {
+      if (alreadyNotified.has(u.id)) continue;
+      alreadyNotified.add(u.id);
+      await notify({ userId: u.id, type: "mention", actorId: session.user.id, postId, commentId: comment.id });
+    }
+  }
 
   revalidatePath(`/restaurant/${post.restaurant.placeId}`);
   return { ok: true };

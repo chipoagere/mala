@@ -21,6 +21,8 @@ function describe(n: Awaited<ReturnType<typeof getNotificationsForUser>>[number]
       return `${actorName} commented on your post${n.post ? ` at ${n.post.restaurant.name}` : ""}.`;
     case "tag":
       return `${actorName} tagged you in a post${n.post ? ` at ${n.post.restaurant.name}` : ""}.`;
+    case "mention":
+      return `${actorName} mentioned you${n.post ? ` in a post at ${n.post.restaurant.name}` : ""}.`;
     case "streak_risk":
       return "Your streak is about to break — post somewhere this week to keep it alive.";
     default:

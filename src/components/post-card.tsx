@@ -5,6 +5,7 @@ import Link from "next/link";
 import { RatingFace } from "@/components/mala-rating-faces";
 import { DeletePostButton } from "@/app/(app)/restaurant/[placeId]/delete-post-button";
 import { UserAvatar, VerifiedFounderBadge } from "@/components/user-row";
+import { MentionText } from "@/components/mention-text";
 import { ShareButton } from "@/components/share-button";
 import { ReportButton } from "@/components/report-button";
 import { likePost, unlikePost, addComment, fetchComments, toggleSaveRestaurant } from "@/lib/actions/engagement-actions";
@@ -243,7 +244,7 @@ export function PostCard({
         <RatingFace rating={post.rating} size={24} />
         <div className="flex-1 min-w-0 text-sm">
           {post.dishName && <span className="font-semibold mr-1">{post.dishName}</span>}
-          {post.caption && <span>{post.caption}</span>}
+          {post.caption && <MentionText text={post.caption} />}
           {post.tags && post.tags.length > 0 && (
             <p className="text-xs text-muted mt-1">
               with{" "}
@@ -271,7 +272,7 @@ export function PostCard({
               <div key={c.id} className="flex items-start justify-between gap-2">
                 <p className="text-sm">
                   <span className="font-semibold mr-1.5">{c.user.name}</span>
-                  {c.body}
+                  <MentionText text={c.body} />
                 </p>
                 {viewerId && viewerId !== post.userId && !c.id.startsWith("optimistic-") && (
                   <ReportButton targetType="comment" targetId={c.id} className="shrink-0" />

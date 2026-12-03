@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { UserAvatar, VerifiedFounderBadge } from "@/components/user-row";
+import { MentionText } from "@/components/mention-text";
 import { likeMinute, unlikeMinute } from "@/lib/actions/minute-actions";
 
 export type Minute = {
@@ -131,7 +132,11 @@ export function MinuteCard({ minute, viewerId }: { minute: Minute; viewerId?: st
               📍 {minute.restaurant.name}
             </Link>
           )}
-          {minute.caption && <p className="text-sm mt-1 line-clamp-2">{minute.caption}</p>}
+          {minute.caption && (
+            <p className="text-sm mt-1 line-clamp-2">
+              <MentionText text={minute.caption} />
+            </p>
+          )}
         </div>
 
         <button
