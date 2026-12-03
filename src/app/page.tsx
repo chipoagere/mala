@@ -109,6 +109,13 @@ export default async function SplashPage() {
           >
             Get started
           </LinkButton>
+          <LinkButton
+            href="/restaurants"
+            variant="secondary"
+            className="!bg-white !text-[color:var(--landing-ink)] hover:!bg-white/80 !rounded-full !py-3 !text-base !border !border-[rgba(42,23,8,0.15)]"
+          >
+            For restaurants
+          </LinkButton>
         </div>
 
         <div className="grid grid-cols-3 gap-3 w-full max-w-md mt-6">

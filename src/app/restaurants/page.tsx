@@ -31,7 +31,7 @@ export default async function RestaurantsLandingPage() {
           mala
         </Link>
         <h1 className="font-display text-[2.25rem] leading-[0.98] sm:text-5xl" style={{ color: "var(--landing-ink)" }}>
-          Get discovered by students and food lovers on Mala.
+          Get discovered by people on Mala.
         </h1>
         <p className="max-w-md text-sm sm:text-base" style={{ color: "var(--landing-ink)", opacity: 0.75 }}>
           Mala is a social food app — a live map of restaurants, a feed of what people are actually
