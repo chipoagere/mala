@@ -11,15 +11,21 @@ import { AppHeader } from "@/components/nav/app-header";
 import { UserAvatar, VerifiedFounderBadge } from "@/components/user-row";
 import { BlockButton } from "@/components/block-button";
 import { ReportButton } from "@/components/report-button";
+import { PostCard } from "@/components/post-card";
 
 type User = typeof usersTable.$inferSelect;
 
 type PostWithRestaurant = {
   id: string;
+  userId?: string;
   rating: number;
   photos: string[];
   dishName: string | null;
-  restaurant: { placeId: string; name: string };
+  caption?: string | null;
+  createdAt?: string | Date;
+  restaurant: { id: string; placeId: string; name: string };
+  tags?: { name: string; username: string }[];
+  engagement?: { likeCount: number; commentCount: number; liked: boolean };
 };
 
 export function ProfileView({
@@ -30,6 +36,7 @@ export function ProfileView({
   places,
   streak,
   isSelf,
+  viewerId,
   isFollowing,
   isPending,
   locked,
@@ -43,12 +50,16 @@ export function ProfileView({
   places: { id: string; placeId: string; name: string; lat: number; lng: number }[];
   streak: { currentWeeks: number; atRisk: boolean };
   isSelf: boolean;
+  viewerId?: string | null;
   isFollowing?: boolean;
   isPending?: boolean;
   locked?: boolean;
   savedPlaces?: { placeId: string; name: string }[];
   onSignOut?: () => Promise<void>;
 }) {
+  const resolvedViewerId = viewerId ?? (isSelf ? user.id : null);
+  const photoPosts = posts.filter((p) => p.photos.length > 0);
+  const textPosts = posts.filter((p) => p.photos.length === 0);
   const center = places[0] ? { lat: places[0].lat, lng: places[0].lng } : DEFAULT_CENTER;
 
   return (
@@ -160,29 +171,43 @@ export function ProfileView({
             {posts.length === 0 ? (
               <p className="text-sm text-muted px-4 pb-4">No posts yet — find a restaurant on the map and post.</p>
             ) : (
-              <div className="grid grid-cols-3 gap-[2px]">
-                {posts.map((post) => (
-                  <Link
-                    key={post.id}
-                    href={`/restaurant/${post.restaurant.placeId}`}
-                    className="relative aspect-square overflow-hidden bg-dark/5"
-                  >
-                    {post.photos[0] ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={post.photos[0]}
-                        alt={post.dishName ?? post.restaurant.name}
-                        className="w-full h-full object-cover"
+              <>
+                {photoPosts.length > 0 && (
+                  <div className="grid grid-cols-3 gap-[2px]">
+                    {photoPosts.map((post) => (
+                      <Link
+                        key={post.id}
+                        href={`/restaurant/${post.restaurant.placeId}`}
+                        className="relative aspect-square overflow-hidden bg-dark/5"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={post.photos[0]}
+                          alt={post.dishName ?? post.restaurant.name}
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute bottom-1 right-1 bg-white/90 rounded-full p-0.5">
+                          <RatingFace rating={post.rating} size={18} />
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {textPosts.length > 0 && (
+                  <div className={`flex flex-col divide-y divide-dark/10 ${photoPosts.length > 0 ? "border-t border-dark/10 mt-3" : ""}`}>
+                    {textPosts.map((post) => (
+                      <PostCard
+                        key={post.id}
+                        post={{ ...post, userId: post.userId ?? user.id, caption: post.caption ?? null, user }}
+                        showRestaurant
+                        viewerId={resolvedViewerId}
+                        engagement={post.engagement}
                       />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-2xl">🍽️</div>
-                    )}
-                    <span className="absolute bottom-1 right-1 bg-white/90 rounded-full p-0.5">
-                      <RatingFace rating={post.rating} size={18} />
-                    </span>
-                  </Link>
-                ))}
-              </div>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </>
