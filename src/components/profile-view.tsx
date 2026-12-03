@@ -64,14 +64,14 @@ export function ProfileView({
               <strong className="text-base">{postCount ?? posts.length}</strong>
               <span className="text-muted text-xs">posts</span>
             </span>
-            <span className="flex flex-col items-center">
+            <Link href={`/u/${user.username}/followers`} className="flex flex-col items-center">
               <strong className="text-base">{followCounts.followers}</strong>
               <span className="text-muted text-xs">followers</span>
-            </span>
-            <span className="flex flex-col items-center">
+            </Link>
+            <Link href={`/u/${user.username}/following`} className="flex flex-col items-center">
               <strong className="text-base">{followCounts.following}</strong>
               <span className="text-muted text-xs">following</span>
-            </span>
+            </Link>
           </div>
         </div>
 

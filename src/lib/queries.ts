@@ -404,6 +404,26 @@ export async function getFollowCounts(userId: string) {
   return { followers: Number(followers?.count ?? 0), following: Number(following?.count ?? 0) };
 }
 
+export async function getFollowersList(userId: string) {
+  const db = getDb();
+  const rows = await db.query.follows.findMany({
+    where: and(eq(follows.followingId, userId), eq(follows.status, "accepted")),
+    orderBy: desc(follows.createdAt),
+    with: { follower: true },
+  });
+  return rows.map((r) => r.follower);
+}
+
+export async function getFollowingList(userId: string) {
+  const db = getDb();
+  const rows = await db.query.follows.findMany({
+    where: and(eq(follows.followerId, userId), eq(follows.status, "accepted")),
+    orderBy: desc(follows.createdAt),
+    with: { following: true },
+  });
+  return rows.map((r) => r.following);
+}
+
 export async function isFollowing(followerId: string, followingId: string) {
   const db = getDb();
   const row = await db.query.follows.findFirst({
