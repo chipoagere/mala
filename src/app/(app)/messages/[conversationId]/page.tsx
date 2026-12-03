@@ -1,7 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getMessagesForConversation } from "@/lib/queries";
-import { markConversationRead } from "@/lib/actions/message-actions";
 import { AppHeader } from "@/components/nav/app-header";
 import { MessageThread } from "./message-thread";
 
@@ -13,8 +12,8 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
   const data = await getMessagesForConversation(conversationId, session.user.id);
   if (!data) notFound();
 
-  await markConversationRead(conversationId);
-
+  // Marking read calls revalidatePath, which can't run during render — the
+  // client thread does it on mount instead (see message-thread.tsx).
   return (
     <main className="flex-1 flex flex-col min-h-0">
       <AppHeader title={`@${data.otherUser.username}`} />

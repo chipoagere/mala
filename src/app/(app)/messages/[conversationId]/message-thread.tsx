@@ -29,6 +29,11 @@ export function MessageThread({
   }, [messages.length]);
 
   useEffect(() => {
+    markConversationRead(conversationId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     const interval = setInterval(async () => {
       if (document.hidden) return;
       try {
@@ -80,7 +85,9 @@ export function MessageThread({
                 >
                   {m.body}
                 </div>
-                <span className="text-[10px] text-muted mt-0.5 px-1">{timeAgo(m.createdAt)}</span>
+                <span className="text-[10px] text-muted mt-0.5 px-1" suppressHydrationWarning>
+                  {timeAgo(m.createdAt)}
+                </span>
               </div>
             );
           })

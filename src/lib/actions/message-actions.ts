@@ -27,10 +27,15 @@ export async function getOrCreateConversation(otherUserId: string) {
   const other = await db.query.users.findFirst({ where: eq(users.id, otherUserId) });
   if (!other) return { error: "User not found." };
 
+  // conversations' SELECT policy filters on current_setting('app.user_id')::uuid
+  // — that cast throws on a plain (no-context) read, so every read here goes
+  // through withUserContext, same as saves/notifications/reports elsewhere.
   const [user1Id, user2Id] = orderedPair(userId, otherUserId);
-  const existing = await db.query.conversations.findFirst({
-    where: and(eq(conversations.user1Id, user1Id), eq(conversations.user2Id, user2Id)),
-  });
+  const existing = await withUserContext(userId, (tx) =>
+    tx.query.conversations.findFirst({
+      where: and(eq(conversations.user1Id, user1Id), eq(conversations.user2Id, user2Id)),
+    }),
+  );
   if (existing) return { ok: true, id: existing.id };
 
   const [created] = await withUserContext(userId, (tx) =>
@@ -39,9 +44,11 @@ export async function getOrCreateConversation(otherUserId: string) {
   if (created) return { ok: true, id: created.id };
 
   // Lost a race with the other participant creating it at the same moment.
-  const row = await db.query.conversations.findFirst({
-    where: and(eq(conversations.user1Id, user1Id), eq(conversations.user2Id, user2Id)),
-  });
+  const row = await withUserContext(userId, (tx) =>
+    tx.query.conversations.findFirst({
+      where: and(eq(conversations.user1Id, user1Id), eq(conversations.user2Id, user2Id)),
+    }),
+  );
   if (!row) return { error: "Couldn't start conversation." };
   return { ok: true, id: row.id };
 }
@@ -57,8 +64,9 @@ export async function sendMessage(conversationId: string, formData: FormData) {
   const allowed = await checkRateLimit(`message:${userId}`, RATE_LIMITS.message.limit, RATE_LIMITS.message.windowSeconds);
   if (!allowed) return { error: "You're messaging too fast — try again in a bit." };
 
-  const db = getDb();
-  const conversation = await db.query.conversations.findFirst({ where: eq(conversations.id, conversationId) });
+  const conversation = await withUserContext(userId, (tx) =>
+    tx.query.conversations.findFirst({ where: eq(conversations.id, conversationId) }),
+  );
   if (!conversation) return { error: "Conversation not found." };
   if (conversation.user1Id !== userId && conversation.user2Id !== userId) return { error: "Conversation not found." };
 
