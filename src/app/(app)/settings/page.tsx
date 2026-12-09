@@ -5,6 +5,7 @@ import { getUserById } from "@/lib/queries";
 import { AppHeader } from "@/components/nav/app-header";
 import { PrivateAccountToggle } from "./private-toggle";
 import { DeleteAccountButton } from "./delete-account-button";
+import { InviteFriendsLink } from "@/components/invite-friends-link";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -18,6 +19,11 @@ export default async function SettingsPage() {
       <AppHeader title="Settings" />
 
       <div className="px-4 py-5 flex flex-col gap-6">
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xs font-semibold text-muted uppercase tracking-wide">Invite</h2>
+          <InviteFriendsLink username={user.username} />
+        </section>
+
         <section className="flex flex-col gap-3">
           <h2 className="text-xs font-semibold text-muted uppercase tracking-wide">Privacy</h2>
           <PrivateAccountToggle initialPrivate={user.isPrivate} />

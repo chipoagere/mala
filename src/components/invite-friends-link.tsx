@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 
-export function InviteFriendsLink({ username }: { username: string }) {
+export function InviteFriendsLink({ username, className = "" }: { username: string; className?: string }) {
   const [copied, setCopied] = useState(false);
 
   async function handleClick() {
@@ -21,8 +22,11 @@ export function InviteFriendsLink({ username }: { username: string }) {
   }
 
   return (
-    <button type="button" onClick={handleClick} className="text-xs font-semibold text-dark underline self-start">
-      {copied ? "Invite link copied!" : "Invite friends"}
-    </button>
+    <Button type="button" variant="secondary" onClick={handleClick} className={`self-start ${className}`}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+        <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v14" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {copied ? "Invite link copied!" : "Invite a friend"}
+    </Button>
   );
 }
