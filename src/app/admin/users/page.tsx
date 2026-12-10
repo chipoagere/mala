@@ -47,6 +47,9 @@ export default async function AdminUsersPage({
           <Link href="/admin/reports" className="underline text-muted">
             Reports
           </Link>
+          <Link href="/admin/broadcast" className="underline text-muted">
+            Broadcast
+          </Link>
         </div>
       </div>
       <p className="text-sm text-muted mb-4">

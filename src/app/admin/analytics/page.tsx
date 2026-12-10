@@ -40,6 +40,9 @@ export default async function AdminAnalyticsPage() {
           <Link href="/admin/reports" className="underline text-muted">
             Reports
           </Link>
+          <Link href="/admin/broadcast" className="underline text-muted">
+            Broadcast
+          </Link>
         </div>
       </div>
 

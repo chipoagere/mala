@@ -40,6 +40,7 @@ export const notificationTypeEnum = [
   "mention",
   "streak_risk",
   "featured_expiring",
+  "broadcast",
 ] as const;
 export type NotificationType = (typeof notificationTypeEnum)[number];
 
@@ -249,6 +250,22 @@ export const rateLimits = pgTable("rate_limits", {
   windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// One-time tokens emailed by the "forgot password" flow (see
+// lib/actions/auth-actions.ts). The token itself (not its hash) is the
+// primary key — it's a 32-byte random value, never guessable, and this
+// table only ever gets looked up by it, so there's nothing a hash would
+// protect here that a long random token doesn't already. Not user-facing
+// data, no RLS.
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  token: text("token").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Caches nearby-search results from the Foursquare Places API by a rounded
 // lat/lng grid cell, so most map pans hit Postgres instead of the API.
 export const placeSearchCache = pgTable("place_search_cache", {
@@ -392,6 +409,11 @@ export const notifications = pgTable(
     actorId: uuid("actor_id").references(() => users.id, { onDelete: "cascade" }),
     postId: uuid("post_id").references(() => posts.id, { onDelete: "cascade" }),
     commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+    // Only set for type "broadcast" — an admin announcement has its own
+    // free-text content instead of being rendered from actor/post/comment
+    // like every other notification type.
+    title: text("title"),
+    body: text("body"),
     read: boolean("read").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

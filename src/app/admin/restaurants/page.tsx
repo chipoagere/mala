@@ -32,6 +32,9 @@ export default async function AdminRestaurantsPage() {
           <Link href="/admin/analytics" className="underline text-muted">
             Analytics
           </Link>
+          <Link href="/admin/broadcast" className="underline text-muted">
+            Broadcast
+          </Link>
         </div>
       </div>
       <p className="text-sm text-muted mb-6">

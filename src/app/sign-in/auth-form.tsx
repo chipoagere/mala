@@ -39,6 +39,12 @@ export function AuthForm({ mode, callbackUrl }: { mode: "sign-in" | "sign-up"; c
           className="field"
         />
 
+        {mode === "sign-in" && (
+          <Link href="/forgot-password" className="text-xs underline self-end -mt-1">
+            Forgot password?
+          </Link>
+        )}
+
         {mode === "sign-up" && (
           <>
             <label className="flex items-start gap-2 text-xs text-muted">

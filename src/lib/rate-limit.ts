@@ -45,4 +45,5 @@ export const RATE_LIMITS = {
   restaurantClaim: { limit: 5, windowSeconds: 60 * 60 }, // 5 claims/hour per account
   signup: { limit: 5, windowSeconds: 60 * 60 }, // 5 sign-ups/hour per IP
   signin: { limit: 10, windowSeconds: 15 * 60 }, // 10 attempts/15min per IP+email, slows brute force
+  passwordResetRequest: { limit: 5, windowSeconds: 60 * 60 }, // 5 reset emails/hour per IP+email
 } as const;

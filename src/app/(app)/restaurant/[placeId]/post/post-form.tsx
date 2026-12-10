@@ -13,11 +13,15 @@ const WHEN_OPTIONS = [
   { label: "Tomorrow", minutes: 1440 },
 ];
 
-export function PostForm({ placeId }: { placeId: string }) {
+export function PostForm({ placeId, isPrivate }: { placeId: string; isPrivate: boolean }) {
   const [rating, setRating] = useState<number | null>(null);
   const [delayMinutes, setDelayMinutes] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const audience = isPrivate ? "Only your followers" : "Anyone on Mala";
+  const whenOption = WHEN_OPTIONS.find((opt) => opt.minutes === delayMinutes);
+  const visibleAtLabel = delayMinutes === 0 ? "as soon as you post" : `${whenOption?.label.toLowerCase()}`;
 
   async function handleSubmit(formData: FormData) {
     setError(null);
@@ -88,6 +92,10 @@ export function PostForm({ placeId }: { placeId: string }) {
           className="mt-2 block w-full text-sm"
         />
       </div>
+
+      <p className="text-xs text-muted -mt-1" aria-live="polite">
+        <span className="font-semibold text-dark">{audience}</span> will be able to see this, visible {visibleAtLabel}.
+      </p>
 
       {error && <p className="text-xs text-dark font-semibold underline decoration-dark/30">{error}</p>}
 

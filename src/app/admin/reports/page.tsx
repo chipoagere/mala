@@ -25,6 +25,9 @@ export default async function AdminReportsPage() {
           <Link href="/admin/analytics" className="underline text-muted">
             Analytics
           </Link>
+          <Link href="/admin/broadcast" className="underline text-muted">
+            Broadcast
+          </Link>
         </div>
       </div>
       <p className="text-sm text-muted mb-6">Review user/post/comment reports and place suggestions.</p>

@@ -27,6 +27,13 @@ function describe(n: Awaited<ReturnType<typeof getNotificationsForUser>>[number]
       return "Your streak is about to break — post somewhere this week to keep it alive.";
     case "featured_expiring":
       return "Your restaurant's Featured placement ends in 5 days — renew to stay pinned at the top.";
+    case "broadcast":
+      return (
+        <>
+          <span className="font-semibold">{n.title}</span>
+          {n.body ? ` ${n.body}` : ""}
+        </>
+      );
     default:
       return "New notification.";
   }

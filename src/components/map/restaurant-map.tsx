@@ -125,10 +125,19 @@ function applyWarmTheme(map: MapLibreMap) {
   }
 }
 
+// Reset for the markers below: they're real <button> elements (not <div>s)
+// so they're keyboard-focusable and fire "click" on Enter/Space for free —
+// but that means clearing the browser's default button chrome so they still
+// look like plain pins.
+const BUTTON_RESET = "appearance:none;padding:0;border:none;font-family:inherit;";
+
 // Small, minimal pin: a plain dark dot with a white ring. No emoji, no colour.
-function dotPinElement(active: boolean) {
-  const el = document.createElement("div");
+function dotPinElement(active: boolean, label: string) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.setAttribute("aria-label", label);
   el.style.cssText = [
+    BUTTON_RESET,
     "width:14px",
     "height:14px",
     "border-radius:50%",
@@ -143,9 +152,12 @@ function dotPinElement(active: boolean) {
 
 // A place with posts gets a tiny circular photo instead of a plain dot, so
 // the map reads like a grid of what people have actually eaten nearby.
-function photoPinElement(photoUrl: string, active: boolean) {
-  const el = document.createElement("div");
+function photoPinElement(photoUrl: string, active: boolean, label: string) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.setAttribute("aria-label", label);
   el.style.cssText = [
+    BUTTON_RESET,
     `width:${active ? 38 : 32}px`,
     `height:${active ? 38 : 32}px`,
     "border-radius:50%",
@@ -161,9 +173,12 @@ function photoPinElement(photoUrl: string, active: boolean) {
 }
 
 function clusterElement(count: number) {
-  const el = document.createElement("div");
+  const el = document.createElement("button");
+  el.type = "button";
+  el.setAttribute("aria-label", `${count} restaurants here — zoom in to see them`);
   const size = Math.min(44, 26 + count * 2);
   el.style.cssText = [
+    BUTTON_RESET,
     `width:${size}px`,
     `height:${size}px`,
     "border-radius:50%",
@@ -183,6 +198,7 @@ function clusterElement(count: number) {
 
 function youElement() {
   const el = document.createElement("div");
+  el.setAttribute("aria-hidden", "true");
   el.style.cssText =
     "width:16px;height:16px;border-radius:50%;border:3px solid white;box-shadow:0 1px 4px rgba(0,0,0,.4);background:#2a1708;";
   return el;
@@ -309,9 +325,14 @@ export function RestaurantMap({
               }),
             );
           };
+          // Keyboard users just activated the pin button — carry focus into
+          // the popup's link so the place can be opened without hunting for
+          // it via Tab.
+          link.focus();
         });
 
-        const el = m.photo ? photoPinElement(m.photo, active) : dotPinElement(active);
+        const label = `${m.name}${cuisineLabel ? `, ${cuisineLabel}` : ""}`;
+        const el = m.photo ? photoPinElement(m.photo, active, label) : dotPinElement(active, label);
         const marker = new Marker({ element: el }).setLngLat([m.lng, m.lat]).setPopup(popup).addTo(map);
         placedMarkersRef.current.push(marker);
       } else {

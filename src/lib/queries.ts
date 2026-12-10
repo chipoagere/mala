@@ -858,6 +858,12 @@ export async function getAllUsersForAdmin({
   return { users: rows, total: Number(countRow?.count ?? 0), page, pageSize };
 }
 
+// Every account's id+email, for the admin broadcast tool (lib/actions/admin-actions.ts).
+export async function getAllUserContactsForAdmin() {
+  const db = getDb();
+  return db.query.users.findMany({ columns: { id: true, email: true } });
+}
+
 export async function getPendingReports(adminId: string) {
   return withUserContext(adminId, (tx) =>
     tx.query.reports.findMany({
