@@ -2,12 +2,26 @@
 
 import { getDb } from "@/db";
 import { withUserContext } from "@/db/rls";
-import { reports, posts, comments, placeSuggestions, notifications } from "@/db/schema";
+import { reports, posts, comments, placeSuggestions, notifications, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { requireAdminSession } from "@/lib/admin";
 import { getAllUserContactsForAdmin } from "@/lib/queries";
 import { sendBroadcastEmails } from "@/lib/mail";
 import { revalidatePath } from "next/cache";
+
+// Grants or revokes admin rights on another account. Can't target yourself
+// (no accidentally locking yourself out, and no self-granting — every admin
+// here was made one by a different already-trusted admin).
+export async function setUserAdmin(targetUserId: string, makeAdmin: boolean) {
+  const adminId = await requireAdminSession();
+  if (!adminId) return { error: "Not authorized." };
+  if (targetUserId === adminId) return { error: "You can't change your own admin status." };
+
+  await withUserContext(adminId, (tx) => tx.update(users).set({ isAdmin: makeAdmin }).where(eq(users.id, targetUserId)));
+
+  revalidatePath("/admin/users");
+  return { ok: true };
+}
 
 export async function resolveReport(reportId: string, action: "dismiss" | "remove") {
   const adminId = await requireAdminSession();

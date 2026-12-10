@@ -4,6 +4,7 @@ import { requireAdminSession } from "@/lib/admin";
 import { getAllUsersForAdmin } from "@/lib/queries";
 import { UserAvatar, VerifiedFounderBadge } from "@/components/user-row";
 import { timeAgo } from "@/lib/time";
+import { AdminToggleButton } from "./admin-toggle-button";
 
 const PAGE_SIZE = 50;
 
@@ -71,22 +72,25 @@ export default async function AdminUsersPage({
           <p className="text-sm text-muted py-6 text-center">No accounts match that search.</p>
         ) : (
           users.map((u) => (
-            <Link key={u.id} href={`/u/${u.username}`} className="flex items-center gap-3 py-3">
-              <UserAvatar user={u} size={40} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-semibold text-sm truncate">{u.name}</span>
-                  {u.isVerifiedFounder && <VerifiedFounderBadge />}
-                  {u.isAdmin && <Badge tone="dark">Admin</Badge>}
-                  {u.isDemo && <Badge>Demo</Badge>}
-                  {u.isPrivate && <Badge>Private</Badge>}
+            <div key={u.id} className="flex items-center gap-3 py-3">
+              <Link href={`/u/${u.username}`} className="flex items-center gap-3 flex-1 min-w-0">
+                <UserAvatar user={u} size={40} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-semibold text-sm truncate">{u.name}</span>
+                    {u.isVerifiedFounder && <VerifiedFounderBadge />}
+                    {u.isAdmin && <Badge tone="dark">Admin</Badge>}
+                    {u.isDemo && <Badge>Demo</Badge>}
+                    {u.isPrivate && <Badge>Private</Badge>}
+                  </div>
+                  <p className="text-xs text-muted truncate">
+                    @{u.username} · {u.email}
+                  </p>
                 </div>
-                <p className="text-xs text-muted truncate">
-                  @{u.username} · {u.email}
-                </p>
-              </div>
+              </Link>
               <span className="text-xs text-muted shrink-0">joined {timeAgo(u.createdAt)} ago</span>
-            </Link>
+              {u.id !== adminId && <AdminToggleButton userId={u.id} isAdmin={u.isAdmin} />}
+            </div>
           ))
         )}
       </div>

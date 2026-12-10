@@ -105,6 +105,10 @@ export const users = pgTable(
     pgPolicy("users_select_all", { for: "select", using: sql`true` }),
     pgPolicy("users_insert_signup", { for: "insert", withCheck: sql`true` }),
     pgPolicy("users_update_own", { for: "update", using: sql`${t.id} = ${currentUserId}`, withCheck: sql`${t.id} = ${currentUserId}` }),
+    // Lets an admin update another account (e.g. granting/revoking admin —
+    // see setUserAdmin in admin-actions.ts), matching the same
+    // isCurrentUserAdmin pattern already used for posts/reports/claims/etc.
+    pgPolicy("users_update_admin", { for: "update", using: isCurrentUserAdmin, withCheck: isCurrentUserAdmin }),
     pgPolicy("users_delete_own", { for: "delete", using: sql`${t.id} = ${currentUserId}` }),
   ],
 ).enableRLS();
