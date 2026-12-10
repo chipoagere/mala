@@ -44,18 +44,25 @@ export async function resolvePlaceSuggestion(suggestionId: string) {
   return { ok: true };
 }
 
-// Messages every account at once: an in-app notification for each (shows up
-// on /notifications) and a separate email to each address (never one email
-// with everyone in "to" — see sendBroadcastEmails). The admin page this
+function parseBroadcastInput(formData: FormData) {
+  const title = String(formData.get("title") || "").trim().slice(0, 200);
+  const body = String(formData.get("body") || "").trim().slice(0, 2000);
+  if (!title || !body) return { error: "Enter both a title and a message." } as const;
+  return { title, body } as const;
+}
+
+// In-app only — a notification for every account (shows up on
+// /notifications). Split out from the email send below so either can be
+// run independently: re-running this after already emailing (or vice versa)
+// shouldn't require re-sending the other side too. The admin page this
 // backs makes the sender confirm the recipient count before calling this,
-// since there's no undo for mail that's already gone out.
-export async function sendBroadcast(formData: FormData) {
+// since there's no undo for a notification that's already landed.
+export async function sendInAppBroadcast(formData: FormData) {
   const adminId = await requireAdminSession();
   if (!adminId) return { error: "Not authorized." };
 
-  const title = String(formData.get("title") || "").trim().slice(0, 200);
-  const body = String(formData.get("body") || "").trim().slice(0, 2000);
-  if (!title || !body) return { error: "Enter both a title and a message." };
+  const parsed = parseBroadcastInput(formData);
+  if ("error" in parsed) return parsed;
 
   const contacts = await getAllUserContactsForAdmin();
   if (contacts.length === 0) return { error: "No accounts to notify." };
@@ -64,13 +71,32 @@ export async function sendBroadcast(formData: FormData) {
   // actorId left null (a system/admin announcement, not "caused by" a
   // specific user in the social-graph sense) — matches notifications'
   // RLS insert policy and the streak-risk cron's existing pattern.
-  await db.insert(notifications).values(contacts.map((u) => ({ userId: u.id, type: "broadcast" as const, title, body })));
+  await db
+    .insert(notifications)
+    .values(contacts.map((u) => ({ userId: u.id, type: "broadcast" as const, title: parsed.title, body: parsed.body })));
+
+  return { ok: true, notified: contacts.length };
+}
+
+// Email only — one distinct email per account (see sendBroadcastEmails).
+// Kept separate from the in-app send above so a delivery failure (or a
+// deliberate resend, e.g. after cleaning up bad addresses) only touches
+// email, not everyone's notification feed a second time.
+export async function sendEmailBroadcast(formData: FormData) {
+  const adminId = await requireAdminSession();
+  if (!adminId) return { error: "Not authorized." };
+
+  const parsed = parseBroadcastInput(formData);
+  if ("error" in parsed) return parsed;
+
+  const contacts = await getAllUserContactsForAdmin();
+  if (contacts.length === 0) return { error: "No accounts to email." };
 
   const { sent, failed } = await sendBroadcastEmails(
     contacts.map((u) => u.email),
-    title,
-    body,
+    parsed.title,
+    parsed.body,
   );
 
-  return { ok: true, notified: contacts.length, emailed: sent, emailFailed: failed };
+  return { ok: true, emailed: sent, emailFailed: failed };
 }

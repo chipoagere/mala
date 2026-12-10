@@ -1,39 +1,61 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { sendBroadcast } from "@/lib/actions/admin-actions";
+import { sendInAppBroadcast, sendEmailBroadcast } from "@/lib/actions/admin-actions";
 import { Button } from "@/components/ui/button";
 
-type Step = "compose" | "confirm" | "done";
+type ChannelStep = "idle" | "confirm" | "done";
 
-export function BroadcastForm({ recipientCount }: { recipientCount: number }) {
-  const [step, setStep] = useState<Step>("compose");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+// One send button per channel (in-app vs email), each with its own confirm
+// step and its own result — sending one channel never implies or requires
+// sending the other, so a resend after fixing a problem on one side (bad
+// addresses, say) doesn't re-notify everyone in-app a second time.
+function BroadcastChannel({
+  title,
+  body,
+  confirmCopy,
+  sendLabel,
+  action,
+  renderResult,
+}: {
+  title: string;
+  body: string;
+  confirmCopy: string;
+  sendLabel: string;
+  action: (formData: FormData) => Promise<Record<string, unknown>>;
+  renderResult: (result: Record<string, unknown>) => React.ReactNode;
+}) {
+  const [step, setStep] = useState<ChannelStep>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ notified: number; emailed: number; emailFailed: number } | null>(null);
+  const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const disabled = !title.trim() || !body.trim();
+
+  function handleConfirm() {
+    setError(null);
+    startTransition(async () => {
+      const formData = new FormData();
+      formData.set("title", title);
+      formData.set("body", body);
+      const res = await action(formData);
+      if (res?.error) {
+        setError(String(res.error));
+        setStep("idle");
+      } else {
+        setResult(res);
+        setStep("done");
+      }
+    });
+  }
 
   if (step === "done" && result) {
     return (
-      <div className="flex flex-col gap-2 text-sm">
+      <div className="text-sm">
         <p className="font-semibold">Sent.</p>
-        <p className="text-muted">
-          Notified {result.notified} account{result.notified === 1 ? "" : "s"} in-app and emailed {result.emailed}
-          {result.emailFailed > 0 ? ` (${result.emailFailed} email${result.emailFailed === 1 ? "" : "s"} failed to send)` : ""}.
-        </p>
-        <Button
-          type="button"
-          variant="secondary"
-          className="self-start mt-2"
-          onClick={() => {
-            setTitle("");
-            setBody("");
-            setResult(null);
-            setStep("compose");
-          }}
-        >
-          Send another
+        <p className="text-muted mt-1">{renderResult(result)}</p>
+        <Button type="button" variant="secondary" className="mt-2" onClick={() => setStep("idle")}>
+          Send again
         </Button>
       </div>
     );
@@ -41,42 +63,15 @@ export function BroadcastForm({ recipientCount }: { recipientCount: number }) {
 
   if (step === "confirm") {
     return (
-      <div className="flex flex-col gap-3">
-        <div className="rounded-lg border border-dark/10 bg-cream p-4">
-          <p className="font-semibold text-sm">{title}</p>
-          <p className="text-sm mt-1 whitespace-pre-wrap">{body}</p>
-        </div>
-        <p className="text-xs text-muted">
-          This will immediately notify and email all {recipientCount} account{recipientCount === 1 ? "" : "s"} on Mala.
-          This can&apos;t be undone.
-        </p>
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-muted">{confirmCopy}</p>
         {error && <p className="text-xs text-dark font-semibold underline decoration-dark/30">{error}</p>}
         <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="danger"
-            disabled={pending}
-            onClick={() => {
-              setError(null);
-              startTransition(async () => {
-                const formData = new FormData();
-                formData.set("title", title);
-                formData.set("body", body);
-                const res = await sendBroadcast(formData);
-                if (res?.error) {
-                  setError(res.error);
-                  setStep("compose");
-                } else if (res?.ok) {
-                  setResult({ notified: res.notified, emailed: res.emailed, emailFailed: res.emailFailed });
-                  setStep("done");
-                }
-              });
-            }}
-          >
-            {pending ? "Sending…" : `Yes, send to ${recipientCount} accounts`}
+          <Button type="button" variant="danger" disabled={pending} onClick={handleConfirm}>
+            {pending ? "Sending…" : `Yes, ${sendLabel.toLowerCase()}`}
           </Button>
-          <Button type="button" variant="ghost" disabled={pending} onClick={() => setStep("compose")}>
-            Back
+          <Button type="button" variant="ghost" disabled={pending} onClick={() => setStep("idle")}>
+            Cancel
           </Button>
         </div>
       </div>
@@ -84,37 +79,68 @@ export function BroadcastForm({ recipientCount }: { recipientCount: number }) {
   }
 
   return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setError(null);
-        if (!title.trim() || !body.trim()) {
-          setError("Enter both a title and a message.");
-          return;
-        }
-        setStep("confirm");
-      }}
-    >
-      <input
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        placeholder="Title (e.g. New feature: Mala Minutes)"
-        maxLength={200}
-        className="field"
-      />
-      <textarea
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        placeholder="Message"
-        rows={5}
-        maxLength={2000}
-        className="field resize-none"
-      />
+    <div className="flex flex-col gap-2">
       {error && <p className="text-xs text-dark font-semibold underline decoration-dark/30">{error}</p>}
-      <Button type="submit" className="self-start">
-        Review & send
+      <Button type="button" disabled={disabled} className="self-start" onClick={() => setStep("confirm")}>
+        {sendLabel}
       </Button>
-    </form>
+    </div>
+  );
+}
+
+export function BroadcastForm({ recipientCount }: { recipientCount: number }) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+
+  const plural = recipientCount === 1 ? "" : "s";
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Title (e.g. New feature: Mala Minutes)"
+          maxLength={200}
+          className="field"
+        />
+        <textarea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="Message"
+          rows={5}
+          maxLength={2000}
+          className="field resize-none"
+        />
+      </div>
+
+      <section className="flex flex-col gap-2 pt-4 border-t border-dark/10">
+        <h2 className="text-xs font-semibold text-muted uppercase tracking-wide">In-app notification</h2>
+        <p className="text-xs text-muted">Shows up on every account&apos;s Notifications page.</p>
+        <BroadcastChannel
+          title={title}
+          body={body}
+          sendLabel={`Send in-app to ${recipientCount} account${plural}`}
+          confirmCopy={`This will immediately notify all ${recipientCount} account${plural} on Mala. This can't be undone.`}
+          action={sendInAppBroadcast}
+          renderResult={(r) => `Notified ${String(r.notified)} account${r.notified === 1 ? "" : "s"}.`}
+        />
+      </section>
+
+      <section className="flex flex-col gap-2 pt-4 border-t border-dark/10">
+        <h2 className="text-xs font-semibold text-muted uppercase tracking-wide">Email</h2>
+        <p className="text-xs text-muted">One separate email per account — never a single email listing everyone.</p>
+        <BroadcastChannel
+          title={title}
+          body={body}
+          sendLabel={`Email ${recipientCount} account${plural}`}
+          confirmCopy={`This will immediately email all ${recipientCount} account${plural} on Mala. This can't be undone.`}
+          action={sendEmailBroadcast}
+          renderResult={(r) =>
+            `Emailed ${String(r.emailed)}${Number(r.emailFailed) > 0 ? ` (${String(r.emailFailed)} failed to send)` : ""}.`
+          }
+        />
+      </section>
+    </div>
   );
 }

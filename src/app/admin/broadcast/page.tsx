@@ -30,8 +30,8 @@ export default async function AdminBroadcastPage() {
         </div>
       </div>
       <p className="text-sm text-muted mb-6">
-        Sends an in-app notification and an email to every one of the {contacts.length} account
-        {contacts.length === 1 ? "" : "s"} on Mala. There&apos;s no way to unsend it once it goes out.
+        Write a message once, then send it to the {contacts.length} account{contacts.length === 1 ? "" : "s"} on Mala
+        in-app, by email, or both — independently, so resending one channel doesn&apos;t repeat the other.
       </p>
 
       <BroadcastForm recipientCount={contacts.length} />
