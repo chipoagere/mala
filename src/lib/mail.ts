@@ -60,15 +60,23 @@ export async function sendBroadcastEmails(emails: string[], subject: string, bod
   for (let i = 0; i < emails.length; i += BATCH_SIZE) {
     const chunk = emails.slice(i, i + BATCH_SIZE);
     try {
+      // 'permissive' validation: an invalid address (a seed/test fixture
+      // using @example.com, say) is skipped and reported per-index instead
+      // of rejecting the whole chunk — 'strict' (the default) would fail
+      // every address in the chunk over a single bad one.
       const { data, error } = await resend.batch.send(
         chunk.map((email) => ({ from: FROM, to: [email], subject, html })),
-        { signal: AbortSignal.timeout(20_000) },
+        { signal: AbortSignal.timeout(20_000), batchValidation: "permissive" },
       );
       if (error) {
         logError("mail.sendBroadcastEmails", error, { chunkSize: chunk.length, resendError: error.message });
         failed += chunk.length;
       } else {
-        sent += data?.data.length ?? chunk.length;
+        sent += data.data.length;
+        failed += data.errors?.length ?? 0;
+        for (const e of data.errors ?? []) {
+          logError("mail.sendBroadcastEmails", e, { email: chunk[e.index], resendError: e.message });
+        }
       }
     } catch (err) {
       logError("mail.sendBroadcastEmails", err, { chunkSize: chunk.length });
